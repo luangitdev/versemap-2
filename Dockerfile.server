@@ -1,0 +1,18 @@
+FROM node:18-alpine
+
+WORKDIR /app
+
+RUN apk add --no-cache ffmpeg yt-dlp
+
+COPY package*.json ./
+RUN if [ -f package-lock.json ] || [ -f npm-shrinkwrap.json ]; then \
+      npm ci --prefer-offline --no-audit --progress=false; \
+    else \
+      npm install --no-audit --silent; \
+    fi
+
+COPY . .
+
+EXPOSE 3000
+
+CMD ["npm", "run", "start:server"]

@@ -1,0 +1,38 @@
+{
+  "name": "Setlist",
+  "type": "object",
+  "properties": {
+    "name": {
+      "type": "string",
+      "description": "Setlist name (e.g. Culto Domingo 20/04)"
+    },
+    "date": {
+      "type": "string",
+      "format": "date",
+      "description": "Date of the event"
+    },
+    "song_ids": {
+      "type": "array",
+      "items": {
+        "type": "string"
+      },
+      "description": "Ordered list of song IDs in the setlist"
+    },
+    "notes": {
+      "type": "string",
+      "description": "General notes for the setlist"
+    },
+    "status": {
+      "type": "string",
+      "enum": [
+        "draft",
+        "confirmed",
+        "archived"
+      ],
+      "default": "draft"
+    }
+  },
+  "required": [
+    "name"
+  ]
+}

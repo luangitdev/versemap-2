@@ -1,0 +1,726 @@
+{
+  "songs": [
+    {
+      "id": "30ae08bf-5c63-42e9-9799-9b3793749433",
+      "title": "FOGO EM TEUS OLHOS // LOUVOR IIR [ CLIPE OFICIAL ]",
+      "artist": "IIR BRASIL",
+      "youtube_url": "https://www.youtube.com/watch?v=yQbbB-woXfY",
+      "thumbnail_url": "https://img.youtube.com/vi/yQbbB-woXfY/hqdefault.jpg",
+      "key": "C",
+      "bpm": 72,
+      "duration": "6:50",
+      "original_structure": [
+        {
+          "section": "Ministração falada",
+          "start_time": "0:00",
+          "end_time": "0:14",
+          "lyrics": "Durante muito tempo a gente tem vivido coisas muito especiais na nossa igreja. A gente tem vivido momentos de adoração com a igreja muito intensos e acaba que isso começou a se alastrar de alguma forma, né? Começou a alcançar outros lugares, outras pessoas e foi então que o projeto Louvoria começou a brotar.",
+          "notes": ""
+        },
+        {
+          "section": "Introdução",
+          "start_time": "0:14",
+          "end_time": "1:00",
+          "lyrics": "",
+          "notes": "instrumental"
+        },
+        {
+          "section": "Verso 1",
+          "start_time": "1:00",
+          "end_time": "1:23",
+          "lyrics": "Eu sou todo teu fogo, em teus olhos Vem, venha me apaixonar",
+          "notes": ""
+        },
+        {
+          "section": "Refrão",
+          "start_time": "1:23",
+          "end_time": "1:40",
+          "lyrics": "E mou todos os outros amores E mou todos os outros amores",
+          "notes": ""
+        },
+        {
+          "section": "Verso 2",
+          "start_time": "1:40",
+          "end_time": "1:58",
+          "lyrics": "Me aproximei, permaneci O teu olhar me consumiu Eu sou todo teu",
+          "notes": ""
+        },
+        {
+          "section": "Refrão",
+          "start_time": "1:58",
+          "end_time": "2:22",
+          "lyrics": "Me aproximei, permaneci O teu olhar me consumiu Eu sou todo teu fogo, em teus olhos Vem, venha me apaixonar",
+          "notes": ""
+        },
+        {
+          "section": "Refrão",
+          "start_time": "2:22",
+          "end_time": "2:36",
+          "lyrics": "E mou todos os outros amores E mou todos os outros amores",
+          "notes": ""
+        },
+        {
+          "section": "Refrão",
+          "start_time": "2:36",
+          "end_time": "2:50",
+          "lyrics": "Fogo, em teus olhos Vem, venha me apaixonar",
+          "notes": ""
+        },
+        {
+          "section": "Refrão",
+          "start_time": "2:50",
+          "end_time": "3:04",
+          "lyrics": "E mou todos os outros amores E mou todos os outros amores",
+          "notes": ""
+        },
+        {
+          "section": "Refrão",
+          "start_time": "3:04",
+          "end_time": "3:34",
+          "lyrics": "E mou todos os outros amores E mou todos os outros amores",
+          "notes": ""
+        },
+        {
+          "section": "Refrão",
+          "start_time": "3:34",
+          "end_time": "3:54",
+          "lyrics": "E mou todos os outros amores E mou todos os outros amores",
+          "notes": ""
+        },
+        {
+          "section": "Ponte",
+          "start_time": "3:54",
+          "end_time": "4:37",
+          "lyrics": "Não pode me queimar, não pode me queimar Eu ainda tenho fogo, eu ainda tenho leia Pode me queimar, pode me queimar Eu ainda tenho fogo, eu ainda tenho leia",
+          "notes": ""
+        },
+        {
+          "section": "Refrão",
+          "start_time": "4:37",
+          "end_time": "4:57",
+          "lyrics": "Mou todos os outros amores Mou todos os outros amores",
+          "notes": ""
+        },
+        {
+          "section": "Refrão",
+          "start_time": "4:57",
+          "end_time": "5:12",
+          "lyrics": "Fogo, em teus olhos Vem, venha me apaixonar",
+          "notes": ""
+        },
+        {
+          "section": "Refrão",
+          "start_time": "5:12",
+          "end_time": "5:26",
+          "lyrics": "E mou todos os outros amores Mou todos os outros amores",
+          "notes": ""
+        },
+        {
+          "section": "Refrão",
+          "start_time": "5:26",
+          "end_time": "5:55",
+          "lyrics": "Eu ainda tenho fogo, eu ainda tenho leia Pode me queimar, pode me queimar",
+          "notes": ""
+        },
+        {
+          "section": "Refrão",
+          "start_time": "5:55",
+          "end_time": "6:08",
+          "lyrics": "Eu ainda tenho fogo, eu ainda tenho leia Pode me queimar, pode me queimar",
+          "notes": ""
+        },
+        {
+          "section": "Encerramento",
+          "start_time": "6:08",
+          "end_time": "6:50",
+          "lyrics": "Nos tornamos responsáveis A chama não vai apagar",
+          "notes": "repetido"
+        }
+      ],
+      "edited_structure": [
+        {
+          "section": "Ministração falada",
+          "start_time": "0:00",
+          "end_time": "0:14",
+          "lyrics": "Durante muito tempo a gente tem vivido coisas muito especiais na nossa igreja. A gente tem vivido momentos de adoração com a igreja muito intensos e acaba que isso começou a se alastrar de alguma forma, né? Começou a alcançar outros lugares, outras pessoas e foi então que o projeto Louvoria começou a brotar.",
+          "notes": ""
+        },
+        {
+          "section": "Introdução",
+          "start_time": "0:14",
+          "end_time": "1:00",
+          "lyrics": "",
+          "notes": "instrumental"
+        },
+        {
+          "section": "Verso 1",
+          "start_time": "1:00",
+          "end_time": "1:23",
+          "lyrics": "Me aproximei permaneci\no teu olhar me consumiu\neu sou todo seu",
+          "notes": ""
+        },
+        {
+          "section": "Verso 2",
+          "start_time": "1:00",
+          "end_time": "1:23",
+          "lyrics": "Me aproximei permaneci\no teu olhar me consumiu\neu sou todo seu",
+          "notes": ""
+        },
+        {
+          "section": "Refrão",
+          "start_time": "1:23",
+          "end_time": "1:40",
+          "lyrics": "Fogo em teus olhos\nfez eu me apaixonar\nqueimou todos outros amores\nqueimou todos outros amores",
+          "notes": ""
+        },
+        {
+          "section": "Verso 2",
+          "start_time": "1:40",
+          "end_time": "1:58",
+          "lyrics": "Me aproximei, permaneci O teu olhar me consumiu Eu sou todo teu",
+          "notes": ""
+        },
+        {
+          "section": "Refrão",
+          "start_time": "1:58",
+          "end_time": "2:22",
+          "lyrics": "Me aproximei, permaneci O teu olhar me consumiu Eu sou todo teu fogo, em teus olhos Vem, venha me apaixonar",
+          "notes": ""
+        },
+        {
+          "section": "Refrão",
+          "start_time": "2:22",
+          "end_time": "2:36",
+          "lyrics": "E mou todos os outros amores E mou todos os outros amores",
+          "notes": ""
+        },
+        {
+          "section": "Refrão",
+          "start_time": "2:36",
+          "end_time": "2:50",
+          "lyrics": "Fogo, em teus olhos Vem, venha me apaixonar",
+          "notes": ""
+        },
+        {
+          "section": "Refrão",
+          "start_time": "2:50",
+          "end_time": "3:04",
+          "lyrics": "E mou todos os outros amores E mou todos os outros amores",
+          "notes": ""
+        },
+        {
+          "section": "Refrão",
+          "start_time": "3:04",
+          "end_time": "3:34",
+          "lyrics": "E mou todos os outros amores E mou todos os outros amores",
+          "notes": ""
+        },
+        {
+          "section": "Refrão",
+          "start_time": "3:34",
+          "end_time": "3:54",
+          "lyrics": "E mou todos os outros amores E mou todos os outros amores",
+          "notes": ""
+        },
+        {
+          "section": "Ponte",
+          "start_time": "3:54",
+          "end_time": "4:37",
+          "lyrics": "Não pode me queimar, não pode me queimar Eu ainda tenho fogo, eu ainda tenho leia Pode me queimar, pode me queimar Eu ainda tenho fogo, eu ainda tenho leia",
+          "notes": ""
+        },
+        {
+          "section": "Refrão",
+          "start_time": "4:37",
+          "end_time": "4:57",
+          "lyrics": "Mou todos os outros amores Mou todos os outros amores",
+          "notes": ""
+        },
+        {
+          "section": "Refrão",
+          "start_time": "4:57",
+          "end_time": "5:12",
+          "lyrics": "Fogo, em teus olhos Vem, venha me apaixonar",
+          "notes": ""
+        },
+        {
+          "section": "Refrão",
+          "start_time": "5:12",
+          "end_time": "5:26",
+          "lyrics": "E mou todos os outros amores Mou todos os outros amores",
+          "notes": ""
+        },
+        {
+          "section": "Refrão",
+          "start_time": "5:26",
+          "end_time": "5:55",
+          "lyrics": "Eu ainda tenho fogo, eu ainda tenho leia Pode me queimar, pode me queimar",
+          "notes": ""
+        },
+        {
+          "section": "Refrão",
+          "start_time": "5:55",
+          "end_time": "6:08",
+          "lyrics": "Eu ainda tenho fogo, eu ainda tenho leia Pode me queimar, pode me queimar",
+          "notes": ""
+        },
+        {
+          "section": "Encerramento",
+          "start_time": "6:08",
+          "end_time": "6:50",
+          "lyrics": "Nos tornamos responsáveis A chama não vai apagar",
+          "notes": "repetido"
+        }
+      ],
+      "chords": "C  G  Am  F\n\n[Verso]\nC\nEu sou todo teu fogo, em teus olhos\nG\nVem, venha me apaixonar\n\n[Refrão]\nAm\nE mou todos os outros amores\nF\nE mou todos os outros amores\n\n[Verso]\nC\nMe aproximei, permaneci\nG\nO teu olhar me consumiu\nAm\nEu sou todo teu\n\n[Refrão]\nC\nMe aproximei, permaneci\nG\nO teu olhar me consumiu\nAm\nEu sou todo teu fogo, em teus olhos\nF\nVem, venha me apaixonar\n\n[Refrão]\nAm\nE mou todos os outros amores\nF\nE mou todos os outros amores\n\n[Ponte]\nC\nNão pode me queimar, não pode me queimar\nG\nEu ainda tenho fogo, eu ainda tenho leia\nAm\nPode me queimar, pode me queimar\nF\nEu ainda tenho fogo, eu ainda tenho leia\n\n[Encerramento]\nC\nNos tornamos responsáveis\nG\nA chama não vai apagar",
+      "status": "ready",
+      "tags": [],
+      "source_strategy": "transcript_priority",
+      "review_required": false,
+      "transcript_meta": {
+        "source": "audio-transcription",
+        "time_unit_detected": "s",
+        "confidence": 1,
+        "status": "available",
+        "note": "TRANSCRIPT_SOURCE: audio-transcription | entries=28 | confidence=1 | unit=s"
+      },
+      "lyrics_meta": null
+    },
+    {
+      "id": "985fb3b3-fa16-488c-8ab6-4ce8be6bd28c",
+      "title": "Meu Amado (Live Session)",
+      "artist": "Thaiane Seghetto",
+      "youtube_url": "https://www.youtube.com/watch?v=0Rm_MVVs2sQ",
+      "thumbnail_url": "https://img.youtube.com/vi/0Rm_MVVs2sQ/hqdefault.jpg",
+      "key": "D",
+      "bpm": 133,
+      "duration": "4:10",
+      "original_structure": [
+        {
+          "section": "Introdução",
+          "start_time": "0:00",
+          "end_time": "0:16",
+          "lyrics": "",
+          "notes": "instrumental"
+        },
+        {
+          "section": "Verso 1",
+          "start_time": "0:16",
+          "end_time": "0:35",
+          "lyrics": "Sei que estás aqui nesse lugar\nTeu perfume eu posso sentir\nVem ao meu encontro me abraçar",
+          "notes": ""
+        },
+        {
+          "section": "Pré-Refrão",
+          "start_time": "0:35",
+          "end_time": "1:03",
+          "lyrics": "Manifesta a Tua glória em mim\nSei que estás aqui nesse lugar\nTeu perfume eu posso sentir\nVem ao meu encontro me abraçar",
+          "notes": ""
+        },
+        {
+          "section": "Refrão",
+          "start_time": "1:09",
+          "end_time": "1:29",
+          "lyrics": "Teu toque é real\nTua presença é real\nPermita que eu Te veja, Deus",
+          "notes": ""
+        },
+        {
+          "section": "Refrão",
+          "start_time": "1:37",
+          "end_time": "2:01",
+          "lyrics": "O meu Amado\nO meu Amado\nVeio me ver\nE eu vim Lhe adorar",
+          "notes": ""
+        },
+        {
+          "section": "Refrão",
+          "start_time": "2:18",
+          "end_time": "2:39",
+          "lyrics": "Teu toque é real\nTua presença é real\nPermita que eu Te veja, Deus",
+          "notes": ""
+        },
+        {
+          "section": "Refrão",
+          "start_time": "2:47",
+          "end_time": "3:10",
+          "lyrics": "O meu Amado\nO meu Amado\nVeio me ver\nE eu vim Lhe adorar",
+          "notes": ""
+        },
+        {
+          "section": "Ponte",
+          "start_time": "3:16",
+          "end_time": "3:37",
+          "lyrics": "Vem na força de um leão\nCom poder me envolve em Tuas mãos\nMe abraça e me leva pra perto",
+          "notes": ""
+        },
+        {
+          "section": "Refrão",
+          "start_time": "3:43",
+          "end_time": "4:06",
+          "lyrics": "O meu Amado\nO meu Amado\nVeio me ver\nE eu vim Lhe adorar",
+          "notes": ""
+        },
+        {
+          "section": "Encerramento",
+          "start_time": "4:06",
+          "end_time": "4:10",
+          "lyrics": "",
+          "notes": "instrumental"
+        }
+      ],
+      "edited_structure": [
+        {
+          "section": "Introdução",
+          "start_time": "0:00",
+          "end_time": "0:16",
+          "lyrics": "",
+          "notes": "Solo teclado"
+        },
+        {
+          "section": "Verso 1",
+          "start_time": "0:16",
+          "end_time": "0:35",
+          "lyrics": "Sei que estás aqui nesse lugar\nTeu perfume eu posso sentir\nVem ao meu encontro me abraçar\nManifesta a Tua glória em mim",
+          "notes": ""
+        },
+        {
+          "section": "Verso 2",
+          "start_time": "0:35",
+          "end_time": "1:03",
+          "lyrics": "Sei que estás aqui nesse lugar\nTeu perfume eu posso sentir\nVem ao meu encontro me abraçar",
+          "notes": ""
+        },
+        {
+          "section": "Pré-Refrão",
+          "start_time": "1:09",
+          "end_time": "1:29",
+          "lyrics": "Teu toque é real\nTua presença é real\nPermita que eu Te veja, Deus",
+          "notes": ""
+        },
+        {
+          "section": "Refrão",
+          "start_time": "1:37",
+          "end_time": "2:01",
+          "lyrics": "O meu Amado\nO meu Amado\nVeio me ver\nE eu vim Lhe adorar",
+          "notes": ""
+        },
+        {
+          "section": "Pré-Refrão",
+          "start_time": "2:18",
+          "end_time": "2:39",
+          "lyrics": "Teu toque é real\nTua presença é real\nPermita que eu Te veja, Deus",
+          "notes": ""
+        },
+        {
+          "section": "Refrão",
+          "start_time": "2:47",
+          "end_time": "3:10",
+          "lyrics": "O meu Amado\nO meu Amado\nVeio me ver\nE eu vim Lhe adorar",
+          "notes": ""
+        },
+        {
+          "section": "Ponte",
+          "start_time": "3:16",
+          "end_time": "3:37",
+          "lyrics": "Vem na força de um leão\nCom poder me envolve em Tuas mãos\nMe abraça e me leva pra perto",
+          "notes": ""
+        },
+        {
+          "section": "Refrão",
+          "start_time": "3:43",
+          "end_time": "4:06",
+          "lyrics": "O meu Amado\nO meu Amado\nVeio me ver\nE eu vim Lhe adorar",
+          "notes": ""
+        },
+        {
+          "section": "Encerramento",
+          "start_time": "4:06",
+          "end_time": "4:10",
+          "lyrics": "",
+          "notes": "instrumental"
+        }
+      ],
+      "chords": "G  C  Em  D\nG  C  Em  D\nG  C  Em  D\nG  C  Em  D\nG  C  Em  D\nG  C  Em  D\nG  C  Em  D\nG  C  Em  D\nG  C  Em  D\nG  C  Em  D",
+      "status": "ready",
+      "tags": [],
+      "source_strategy": "transcript_priority",
+      "review_required": false,
+      "transcript_meta": {
+        "source": "supadata",
+        "time_unit_detected": "ms",
+        "confidence": 0.82,
+        "status": "available",
+        "note": "TRANSCRIPT_SOURCE: supadata | entries=50 | confidence=0.82 | unit=ms"
+      },
+      "lyrics_meta": null,
+      "audio_analysis": {
+        "bpm": 133
+      }
+    },
+    {
+      "id": "d90379bb-c76e-4c3e-92d2-d9f345ee770a",
+      "title": "EMAÚS",
+      "artist": "MORADA FEAT. POIEMA MUSIC",
+      "youtube_url": "https://www.youtube.com/watch?v=d7iMVvuZkyg",
+      "thumbnail_url": "https://img.youtube.com/vi/d7iMVvuZkyg/hqdefault.jpg",
+      "key": "B",
+      "bpm": 78.12,
+      "duration": "5:30",
+      "original_structure": [
+        {
+          "section": "Ponte",
+          "start_time": "0:00",
+          "end_time": "6:23",
+          "lyrics": "Vem, vem, vem\nVem, vem, vem\nVem, vem, vem\nVem, vem, vem\nVem, vem, vem\nVem, vem, vem\nQuem é esse que vem nos abraçando?\nQuem é esse que vem nos constrangendo com o olhar?\nEle é tão sábio, ensina em amor\nEle é tão manso, cuida dos corações\nQuem é esse que vem nos abraçando?\nQuem é esse que vem nos constrangendo com o olhar?\nEle é tão sábio, ensina em amor\nEle é tão manso, cuida dos corações\nEle entrou em casa, ele está na mesa\nEle nos observa, sabe que o esperamos\nE ao partir, então, os nossos olhos se abrem\nReconhecermos quem Tu és\nAo som da Tua voz nos nossos corações\nQueimam de amor, queimam de amor\nE ao partir, então, os nossos olhos se abrem\nReconhecermos quem Tu és\nAo som da Tua voz nos nossos corações\nQueimam de amor, queimam de amor\nSalgamos a casa, perfumamos ela toda\nNós preparamos a mesa, tome o lugar de honra\nNós arrumamos a casa, perfumamos ela toda\nNós preparamos a mesa, tome o lugar de honra\nNós arrumamos a casa, perfumamos ela toda\nNós preparamos a mesa, tome o lugar de honra\nEle entrou em casa, ele está na mesa\nEle nos observa, sabe que o esperamos\nE ao partir, então, os nossos olhos se abrem\nReconhecermos quem Tu és\nAo som da Tua voz nos nossos corações\nQueimam de amor, queimam de amor\nE ao partir, então, os nossos olhos se abrem\nReconhecermos quem Tu és\nAo som da Tua voz nos nossos corações\nQueimam de amor, queimam de amor\nNós arrumamos a casa, perfumamos ela toda\nNós preparamos a mesa, tome o lugar de honra\nNós arrumamos a casa, perfumamos ela toda\nNós preparamos a mesa, tome o lugar de honra\nNós arrumamos a casa, perfumamos ela toda\nNós preparamos a mesa, tome o lugar de honra\nNós arrumamos a casa, perfumamos ela toda\nNós preparamos a mesa, tome o lugar de honra\nDeus, quem Tu és\nTome o lugar de honra\nDeus, quem Tu és\nTome o lugar de honra\nDeus, quem Tu és\nTome o lugar de honra\nDeus, quem Tu és\nTome o lugar de honra\nDeus, quem Tu és\nTome o lugar de honra\nDeus, quem Tu és\nTome o lugar de honra\nDeus, quem Tu és\nTome o lugar de honra\nDeus,\nquem Tu és\nTome o lugar de honra",
+          "notes": ""
+        }
+      ],
+      "edited_structure": [],
+      "chords": "Intro: C  G  Am  F\n\nVerso 1:\nC           G\nQuem é Esse que vem\nAm          F\nNos abraçando?\nC           G\nQuem é Esse que vem\nAm          F\nNos constrangendo com o olhar?\nC           G\nEle é tão sábio\nAm          F\nEnsina em amor\nC           G\nEle é tão manso\nAm          F\nCuida dos corações\n\nPré-Refrão:\nC           G\nEle entrou em casa\nAm          F\nEle está na mesa\nC           G\nEle nos observa\nAm          F\nSabe que O esperamos\n\nRefrão:\nC           G\nE ao partir o pão\nAm          F\nOs nossos olhos se abrem\nC           G\nE reconhecemos quem Tu és\nAm          F\nAo som da Tua voz\nC           G\nOs nossos corações queimam de amor\nAm          F\nQueimam de amor\n\nPonte:\nC           G\nNós arrumamos a casa\nAm          F\nPerfumamos ela toda\nC           G\nNós preparamos a mesa\nAm          F\nTome o lugar de honra",
+      "status": "ready",
+      "tags": [],
+      "source_strategy": "transcript_priority",
+      "review_required": false,
+      "transcript_meta": {
+        "source": "supadata",
+        "time_unit_detected": "ms",
+        "confidence": 1,
+        "status": "available",
+        "note": "TRANSCRIPT_SOURCE: supadata | entries=43 | confidence=1 | unit=ms"
+      },
+      "lyrics_meta": null,
+      "audio_analysis": {
+        "bpm": 78.12,
+        "bpm_confidence": 0.561,
+        "key": "B",
+        "key_confidence": 0.976
+      }
+    },
+    {
+      "id": "115c35a0-4462-44ec-a553-0b73b2104182",
+      "title": "Estamos de Pé (Ao Vivo)",
+      "artist": "Marcus Salles",
+      "youtube_url": "https://www.youtube.com/watch?v=4x-yrCz1D9g",
+      "thumbnail_url": "https://img.youtube.com/vi/4x-yrCz1D9g/hqdefault.jpg",
+      "key": "A",
+      "bpm": 52.08,
+      "duration": "6:16",
+      "original_structure": [
+        {
+          "section": "Ponte",
+          "start_time": "0:00",
+          "end_time": "4:22",
+          "lyrics": "Pressionados, mas não desanimados\nImperflexos, mas não desesperados\nEstamos de pé\nPerseguidos, mas não abandonados\nAbatidos, mas não destruídos\nEstamos de pé\nNão caminhamos pelo que vemos\nO que nos move é o que nós queremos\nNação santa, somos a igreja\nVivemos por fé\nEstamos de pé\nPerseguidos, mas não abandonados\nAbatidos, mas não destruídos\nEntão declara isso, vai!\nEstamos de pé\nNão caminhamos pelo que vemos\nO que nos move é o que nós queremos\nNação santa, somos a igreja\nVivemos por fé\nEstamos de pé\nA perseguição não parou a igreja\nO coliseu não parou a igreja\nOs leões não pararam a igreja do Senhor\nO inferno não pode prevalecer\nVamos avançar, não vamos parar de crescer\nNinguém pode parar a igreja do Senhor\nAleluia!\nA perseguição não parou a igreja\nO coliseu não parou a igreja\nOs leões não pararam a igreja do Senhor\nMeu Deus! Meu Deus!\nO inferno não pode prevalecer\nVamos avançar, não vamos parar de crescer\nNinguém pode parar a igreja do Senhor\nNão caminhamos pelo que vemos\nMeu Deus!\nE o que nos move é o que nós queremos\nSomos a igreja\nEssa é a Tua declaração, diz!\nVivemos por fé\nEstamos de pé\nVem comigo!",
+          "notes": ""
+        },
+        {
+          "section": "Ponte",
+          "start_time": "4:35",
+          "end_time": "6:23",
+          "lyrics": "A perseguição não parou a igreja\nO coliseu não parou a igreja\nOs leões não pararam a igreja do Senhor\nO inferno não pode prevalecer\nVamos avançar, não vamos parar de crescer\nNinguém pode parar a igreja do Senhor\nA perseguição não parou a igreja\nA perseguição não parou a igreja\nO coliseu não parou a igreja\nOs leões não pararam a igreja do Senhor\nO inferno não pode prevalecer\nVamos avançar, não vamos parar de crescer\nNinguém pode parar a igreja do Senhor\nVocê pode dar um prato de vitória pro Senhor!\nO inferno não pode parar a igreja do Senhor",
+          "notes": ""
+        }
+      ],
+      "edited_structure": [
+        {
+          "section": "Introdução",
+          "start_time": "0:00",
+          "end_time": "0:21",
+          "lyrics": "",
+          "notes": "Solo guitarra"
+        },
+        {
+          "section": "Verso 1",
+          "start_time": "0:22",
+          "end_time": "0:54",
+          "lyrics": "Pressionados, mas não desanimados\nPerplexos, mas não desesperados\nEstamos de pé\nPerseguidos, mas não abandonados\nAbatidos, mas não destruídos\nEstamos de pé",
+          "notes": ""
+        },
+        {
+          "section": "Refrão",
+          "start_time": "0:57",
+          "end_time": "1:23",
+          "lyrics": "Não caminhamos pelo que vemos\nO que nos move é o que nós cremos\nNação santa, somos a igreja\nVivemos por fé\nEstamos de pé",
+          "notes": ""
+        },
+        {
+          "section": "Verso 2",
+          "start_time": "1:34",
+          "end_time": "1:45",
+          "lyrics": "Perseguidos, mas não abandonados\nAbatidos, mas não destruídos\nEstamos de pé",
+          "notes": ""
+        },
+        {
+          "section": "Refrão",
+          "start_time": "1:45",
+          "end_time": "2:18",
+          "lyrics": "Não caminhamos pelo que vemos\nO que nos move é o que nós cremos\nNação santa, somos a igreja\nVivemos por fé\nEstamos de pé",
+          "notes": ""
+        },
+        {
+          "section": "Ponte",
+          "start_time": "2:30",
+          "end_time": "3:42",
+          "lyrics": "A perseguição não parou a igreja\nO coliseu não parou a igreja\nOs leões não pararam a igreja do Senhor\nO inferno não pode prevalecer\nVamos avançar, não vamos parar de crescer\nNinguém pode parar a igreja do Senhor",
+          "notes": ""
+        },
+        {
+          "section": "Refrão",
+          "start_time": "3:42",
+          "end_time": "4:09",
+          "lyrics": "Não caminhamos pelo que vemos\nO que nos move é o que nós cremos\nNação santa, somos a igreja\nVivemos por fé\nEstamos de pé",
+          "notes": ""
+        },
+        {
+          "section": "Ponte",
+          "start_time": "4:18",
+          "end_time": "5:39",
+          "lyrics": "A perseguição não parou a igreja\nO coliseu não parou a igreja\nOs leões não pararam a igreja do Senhor\nO inferno não pode prevalecer\nVamos avançar, não vamos parar de crescer\nNinguém pode parar a igreja do Senhor",
+          "notes": ""
+        }
+      ],
+      "chords": "C  G  Am  F\nC  G  Am  F\nC  G  Am  F\nC  G  Am  F\nC  G  Am  F\nC  G  Am  F\nC  G  Am  F\nC  G  Am  F\nC  G  Am  F\nC  G  Am  F\nC  G  Am  F\nC  G  Am  F",
+      "status": "ready",
+      "tags": [],
+      "source_strategy": "transcript_priority",
+      "review_required": false,
+      "transcript_meta": {
+        "source": "audio-transcription",
+        "time_unit_detected": "s",
+        "confidence": 0.92,
+        "status": "available",
+        "note": "TRANSCRIPT_SOURCE: audio-transcription | entries=57 | confidence=0.92 | unit=s"
+      },
+      "lyrics_meta": {
+        "lyrics": "Pressionados, mas não desanimados\nPerplexos, mas não desesperados\nEstamos de pé\nPerseguidos, mas não abandonados\nAbatidos, mas não destruídos\nEstamos de pé\n\nNão caminhamos pelo que vemos\nO que nos move é o que nós cremos\nNação santa, somos a igreja\nVivemos por fé\nEstamos de pé\n\nPerseguidos, mas não abandonados\nAbatidos, mas não destruídos\nEstamos de pé\n\nNão caminhamos pelo que vemos\nO que nos move é o que nós cremos\nNação santa, somos a igreja\nVivemos por fé\nEstamos de pé\n\nA perseguição não parou a igreja\nO coliseu não parou a igreja\nOs leões não pararam a igreja do Senhor\nO inferno não pode prevalecer\nVamos avançar, não vamos parar de crescer\nNinguém pode parar a igreja do Senhor\n\nA perseguição não parou a igreja\nO coliseu não parou a igreja\nOs leões não pararam a igreja do Senhor\nO inferno não pode prevalecer\nVamos avançar, não vamos parar de crescer\nNinguém pode parar a igreja do Senhor\n\nNão caminhamos pelo que vemos\nO que nos move é o que nós cremos\nNação santa, somos a igreja\nVivemos por fé\nEstamos de pé\n\nA perseguição não parou a igreja\nO coliseu não parou a igreja\nOs leões não pararam a igreja do Senhor\nO inferno não pode prevalecer\nVamos avançar, não vamos parar de crescer\nNinguém pode parar a igreja do Senhor\n\nA perseguição não parou a igreja\nO coliseu não parou a igreja\nOs leões não pararam a igreja do Senhor\nO inferno não pode prevalecer\nVamos avançar, não vamos parar de crescer\nNinguém pode parar a igreja do Senhor",
+        "source": "letras",
+        "source_url": "https://www.letras.mus.br/marcus-salles/estamos-de-pe/",
+        "requested_artist": "Marcus Salles",
+        "requested_title": "Estamos de Pé",
+        "matched_artist": "Marcus Salles",
+        "matched_title": "Estamos de Pé",
+        "provider_match_type": "exact_path",
+        "title_score": 1,
+        "artist_score": 1,
+        "score": 1,
+        "query_used": "Marcus Salles / Estamos de Pé",
+        "quality_score": 1,
+        "match_score": 1,
+        "reliability_score": 1,
+        "accepted_as_official": true
+      },
+      "audio_analysis": {
+        "bpm": 52.08,
+        "bpm_confidence": 0.569,
+        "key": "A",
+        "key_confidence": 0.983
+      }
+    },
+    {
+      "id": "d447eac1-b7ac-4511-b235-2f711e33b642",
+      "title": "Há um Lugar",
+      "artist": "Heloisa Rosa",
+      "youtube_url": "https://www.youtube.com/watch?v=mUubQBy5OVY",
+      "thumbnail_url": "https://img.youtube.com/vi/mUubQBy5OVY/hqdefault.jpg",
+      "key": "G",
+      "bpm": 62.5,
+      "duration": "4:48",
+      "original_structure": [
+        {
+          "section": "Ponte",
+          "start_time": "0:00",
+          "end_time": "3:41",
+          "lyrics": "She said yes I said no\nHá um lugar de descanso em ti\nHá um lugar de refrigério em ti\nHá um lugar onde a verdade reina\nEsse lugar é o Senhor\nHá um lugar onde as pessoas não influenciam\nHá um lugar onde eu ouço é o teu espírito\nHá um lugar de vitória em meio a guerra\nEsse lugar é no Senhor\nSe você sabe diga\nEsse lugar é no Senhor\nEsse lugar é no Senhor\nHá um lugar onde a inconstância não me domina\nHá um lugar onde minha fé é fortalecida\nHá um lugar onde a paz é quem governa\nEsse lugar é no Senhor\nHá um lugar onde os sonhos não se abortam\nHá um lugar onde os seus medos não te dominam\nHá um lugar que quando se perde é que se ganha\nEsse lugar é no Senhor\nEsse lugar é no Senhor\nEu descobri\nQue é no Senhor\nEsse lugar é no Senhor\nEu descobri\nEsse lugar é no Senhor\nEsse lugar é no Senhor\nAonde você pode encontrar a paz\nAonde você pode encontrar o amor\nÉ no Senhor\nEsse lugar é no Senhor\nÉ no Senhor\nÉ no Senhor\nÉ no Senhor",
+          "notes": ""
+        },
+        {
+          "section": "Ponte",
+          "start_time": "3:58",
+          "end_time": "5:04",
+          "lyrics": "Jesus\nAmém\nTu és tudo o que eu preciso\nJesus\nTu és tudo o que eu preciso\nJesus\nTu és tudo o que eu preciso\nJesus\nMeu amado\nJesus\nTu és tudo o que eu preciso\nJesus\nTu és tudo o que eu preciso\nJesus\nTu és tudo o que eu preciso\nJesus\nAmém",
+          "notes": ""
+        },
+        {
+          "section": "Verso",
+          "start_time": "5:32",
+          "end_time": "5:50",
+          "lyrics": "Oh-oh-oh-oh\nNão importa o lugar\nSei que sou visto por Ti\nNão importa o lugar\nSei que sou amado por Ti",
+          "notes": ""
+        }
+      ],
+      "edited_structure": [
+        {
+          "section": "Introdução",
+          "start_time": "0:00",
+          "end_time": "0:27",
+          "lyrics": "",
+          "notes": "Solo guitarra"
+        },
+        {
+          "section": "Verso 1",
+          "start_time": "0:27",
+          "end_time": "1:14",
+          "lyrics": "Há um lugar de descanso em Ti\nHá um lugar de refrigério em Ti\nHá um lugar onde a verdade reina\nEsse lugar é no Senhor\nHá um lugar onde as pessoas\nnão me influenciam\nHá um lugar onde eu ouço Teu Espírito\nHá um lugar de vitória em meio à guerra\nEsse lugar é no Senhor"
+        },
+        {
+          "section": "Refrão",
+          "start_time": "1:14",
+          "end_time": "1:41",
+          "lyrics": "Esse lugar é no Senhor\nEsse lugar é no Senhor\nEsse lugar é no Senhor\nÉ no Senhor\nEsse lugar é no Senhor\nÉ no Senhor\nEsse lugar é no Senhor"
+        },
+        {
+          "section": "Verso 2",
+          "start_time": "1:49",
+          "end_time": "2:36",
+          "lyrics": "Há um lugar onde a inconstância\nnão me domina\nHá um lugar onde minha fé é fortalecida\nHá um lugar onde a paz é quem governa\nEsse lugar é no Senhor\nHá um lugar onde os sonhos\nnão se abortam\nHá um lugar onde os seus medos\nnão te dominam\nHá um lugar que quando se perde\né que se ganha\nEsse lugar é no Senhor"
+        },
+        {
+          "section": "Refrão",
+          "start_time": "2:36",
+          "end_time": "3:03",
+          "lyrics": "Esse lugar é no Senhor\nEsse lugar é no Senhor\nEsse lugar é no Senhor\nEu descobri\nEsse lugar é no Senhor\nÉ no Senhor\nEsse lugar é no Senhor\nEu descobri\nEsse lugar é no Senhor\nEsse lugar é no Senhor"
+        },
+        {
+          "section": "Ministração falada",
+          "start_time": "3:09",
+          "end_time": "3:31",
+          "lyrics": "Aonde você pode encontrar a paz\nAonde você pode encontrar o amor\nEsse lugar é no Senhor\nÉ no Senhor\nÉ no Senhor, é no Senhor\nÉ no Senhor"
+        },
+        {
+          "section": "Ponte",
+          "start_time": "3:58",
+          "end_time": "4:48",
+          "lyrics": "Jesus\nTu és tudo que eu preciso, Jesus\nTu és tudo que eu preciso, Jesus\nTu és tudo que eu preciso, Jesus\nTu és tudo que eu preciso, Jesus\nOh meu amado\nTu és tudo que eu preciso, Jesus\nTu és tudo que eu mais preciso, Jesus\nTu és tudo que eu preciso, Jesus"
+        },
+        {
+          "section": "Encerramento",
+          "start_time": "4:48",
+          "end_time": "4:48",
+          "lyrics": "",
+          "notes": "instrumental"
+        }
+      ],
+      "chords": "C, G, Am, F",
+      "status": "ready",
+      "tags": [],
+      "audio_analysis": {
+        "bpm": 62.5,
+        "bpm_confidence": 0.563,
+        "key": "G",
+        "key_confidence": 0.981
+      }
+    }
+  ],
+  "setlists": [
+    {
+      "id": "14c843dc-bb86-48bb-aa9c-4ab4a671df15",
+      "name": "Culto Domingo 26/04",
+      "date": "2026-04-26",
+      "song_ids": [
+        "d447eac1-b7ac-4511-b235-2f711e33b642",
+        "985fb3b3-fa16-488c-8ab6-4ce8be6bd28c"
+      ],
+      "status": "draft",
+      "notes": "Teste"
+    }
+  ]
+}

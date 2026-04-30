@@ -1,0 +1,70 @@
+version: '3.8'
+services:
+  web:
+    build:
+      context: .
+      dockerfile: Dockerfile
+      args:
+        VITE_BASE44_APP_ID: ${VITE_BASE44_APP_ID}
+        VITE_BASE44_APP_BASE_URL: ${VITE_BASE44_APP_BASE_URL}
+        VITE_USE_GEMINI: ${VITE_USE_GEMINI}
+        VITE_GEMINI_API_URL: ${VITE_GEMINI_API_URL}
+        VITE_GEMINI_MODEL: ${VITE_GEMINI_MODEL}
+        VITE_GEMINI_API_KEY: ${VITE_GEMINI_API_KEY}
+        VITE_GEMINI_BEARER_TOKEN: ${VITE_GEMINI_BEARER_TOKEN}
+    ports:
+      - "8080:80"
+    environment:
+      - NODE_ENV=production
+
+  dev:
+    image: node:18
+    working_dir: /app
+    volumes:
+      - ./:/app:cached
+      - /app/node_modules
+    command: sh -c "npm install --silent && npm run dev -- --host 0.0.0.0"
+    ports:
+      - "5173:5173"
+    environment:
+      - CHOKIDAR_USEPOLLING=true
+      - NODE_ENV=development
+      - VITE_DEV_API_PROXY_TARGET=http://server:3000
+      - VITE_BASE44_APP_BASE_URL=
+
+  server:
+    build:
+      context: .
+      dockerfile: Dockerfile.server
+    working_dir: /app
+    volumes:
+      - ./:/app:cached
+      - /app/node_modules
+    ports:
+      - "3000:3000"
+    environment:
+      - SERVER_PORT=3000
+      - GEMINI_API_URL=${VITE_GEMINI_API_URL}
+      - GEMINI_API_KEY=${VITE_GEMINI_API_KEY}
+      - GEMINI_BEARER_TOKEN=${VITE_GEMINI_BEARER_TOKEN}
+      - GEMINI_MODEL=${VITE_GEMINI_MODEL}
+      - YOUTUBE_API_KEY=${YOUTUBE_API_KEY}
+      - SUPADATA_API_KEY=${SUPADATA_API_KEY}
+      - AUDIO_TRANSCRIPTION_ENABLED=${AUDIO_TRANSCRIPTION_ENABLED:-true}
+      - TRANSCRIPTION_PROVIDER=${TRANSCRIPTION_PROVIDER:-whisper_compatible_api}
+      - TRANSCRIPTION_API_URL=${TRANSCRIPTION_API_URL:-https://api.openai.com/v1/audio/transcriptions}
+      - TRANSCRIPTION_API_KEY=${TRANSCRIPTION_API_KEY}
+      - TRANSCRIPTION_MODEL=${TRANSCRIPTION_MODEL:-whisper-1}
+      - TRANSCRIPTION_LANGUAGE=${TRANSCRIPTION_LANGUAGE:-pt}
+      - AUDIO_ANALYZER_URL=http://audio-analyzer:5001/analyze
+      - AUDIO_ANALYSIS_ENABLED=${AUDIO_ANALYSIS_ENABLED:-true}
+  audio-analyzer:
+    image: python:3.11-slim
+    working_dir: /app
+    volumes:
+      - ./server:/app:ro
+    command: sh -c "pip install --no-cache-dir -r requirements.txt && python audio_analyzer.py --host 0.0.0.0 --port 5001"
+    ports:
+      - "5001:5001"
+    environment:
+      - PYTHONUNBUFFERED=1

@@ -1,0 +1,107 @@
+{
+  "name": "Song",
+  "type": "object",
+  "properties": {
+    "title": {
+      "type": "string",
+      "description": "Song title"
+    },
+    "artist": {
+      "type": "string",
+      "description": "Artist or band name"
+    },
+    "youtube_url": {
+      "type": "string",
+      "description": "YouTube video URL"
+    },
+    "thumbnail_url": {
+      "type": "string",
+      "description": "YouTube thumbnail image URL"
+    },
+    "key": {
+      "type": "string",
+      "description": "Musical key (e.g. G, C, D)"
+    },
+    "bpm": {
+      "type": "number",
+      "description": "Tempo in beats per minute"
+    },
+    "duration": {
+      "type": "string",
+      "description": "Total duration of the song"
+    },
+    "original_structure": {
+      "type": "array",
+      "description": "Original song structure with sections and timestamps",
+      "items": {
+        "type": "object",
+        "properties": {
+          "section": {
+            "type": "string"
+          },
+          "start_time": {
+            "type": "string"
+          },
+          "end_time": {
+            "type": "string"
+          },
+          "lyrics": {
+            "type": "string"
+          },
+          "notes": {
+            "type": "string"
+          }
+        }
+      }
+    },
+    "edited_structure": {
+      "type": "array",
+      "description": "Edited song structure customized by the worship team",
+      "items": {
+        "type": "object",
+        "properties": {
+          "section": {
+            "type": "string"
+          },
+          "start_time": {
+            "type": "string"
+          },
+          "end_time": {
+            "type": "string"
+          },
+          "lyrics": {
+            "type": "string"
+          },
+          "notes": {
+            "type": "string"
+          }
+        }
+      }
+    },
+    "chords": {
+      "type": "string",
+      "description": "Full chord sheet / cifra for the song"
+    },
+    "status": {
+      "type": "string",
+      "enum": [
+        "processing",
+        "ready",
+        "error"
+      ],
+      "default": "processing",
+      "description": "Processing status"
+    },
+    "tags": {
+      "type": "array",
+      "items": {
+        "type": "string"
+      },
+      "description": "Tags for categorization (e.g. worship, slow, fast)"
+    }
+  },
+  "required": [
+    "title",
+    "youtube_url"
+  ]
+}

@@ -1,0 +1,138 @@
+2026-04-25
+
+Estudo de caso: YouTube sem legenda retornando letra errada
+
+Link analisado:
+https://www.youtube.com/watch?v=4x-yrCz1D9g
+
+Cenário observado:
+- O vídeo "Estamos de Pé (Ao Vivo) - Marcus Salles" não possuía transcript utilizável no fluxo atual.
+- O fallback de lyrics aceitou uma letra de outra música.
+- A letra incorreta passou a ser tratada como canônica e foi propagada para a estrutura salva.
+- Em `server/data.json`, o vídeo acima apareceu com trechos de "Aviva-nos", evidenciando falso positivo no matching.
+
+Causa raiz levantada:
+- O backend aceitava retorno aproximado de sites de letras sem devolver metadados suficientes para auditoria.
+- O frontend aceitava a primeira letra encontrada.
+- A confiança da "letra oficial" era medida só pela aparência textual, não pela aderência ao vídeo.
+- Na ausência de transcript, o fluxo ficava mais permissivo do que deveria.
+- Quando a letra era aceita, a rotina de alinhamento sobrescrevia a estrutura inteira com esse texto.
+
+Ajustes implementados:
+- `server/index.js`
+  - Lyrics agora retornam metadados de matching: artista/título solicitados, artista/título encontrados, score, tipo de match e source URL.
+  - Regras de aceite para Letras/Vagalume foram endurecidas, com foco maior em similaridade de título.
+  - Transcript agora distingue melhor indisponibilidade de legenda versus falha de provider.
+- `src/pages/AddSong.jsx`
+  - O fluxo deixou de aceitar o primeiro hit de lyrics; agora avalia todos os candidatos e escolhe o melhor.
+  - Foi adicionado score de aderência entre lyrics e metadados do vídeo.
+  - Sem transcript, a régua para aceitar lyrics ficou mais rígida.
+  - Lyrics fracas deixam de ser enviadas ao prompt como fonte canônica.
+  - O `Song` salvo agora registra `source_strategy`, `review_required`, `transcript_meta` e `lyrics_meta`.
+
+Resultado esperado após correção:
+- Vídeos sem legenda não devem mais receber automaticamente letra de outra música.
+- Quando transcript e lyrics confiáveis estiverem ausentes, o item deve cair para revisão em vez de inventar conteúdo.
+
+Pendência operacional:
+- Reprocessar ou limpar os registros já contaminados por falso positivo, incluindo o caso do vídeo `4x-yrCz1D9g`.
+
+Atualização após validação da correção:
+- O vídeo `4x-yrCz1D9g` passou a retornar a letra correta.
+- Porém, sem transcript, o fluxo caiu no fallback simplificado `buildStructureFromOfficialLyrics()`.
+- Isso gerou `Parte 1`, `Parte 2`, `Parte 3` com tempos fixos e a nota `Estrutura derivada da letra oficial; timestamps estimados por ausência de transcript.`
+
+Nova correção aplicada:
+- O bypass simplificado foi removido como estratégia principal para casos de letra forte sem transcript.
+- Agora esses casos entram em `lyrics_only_inference`, usando o LLM para inferir categorias como Verso, Pré-Refrão, Refrão, Ponte, Ministração falada, Introdução e Encerramento.
+- `Parte N` passa a existir apenas como fallback final caso o LLM falhe ou retorne estrutura vazia.
+- Foi adicionada a variável opcional `VITE_LYRICS_ONLY_LLM_MODEL` para usar um modelo mais forte especificamente nesse cenário.
+
+Implementação do fallback por áudio:
+- O endpoint `/api/transcript/:videoId` agora tenta a ordem:
+  - transcript provider (`Supadata`)
+  - `youtube-transcript`
+  - fallback por áudio do vídeo
+- O fallback por áudio usa:
+  - `yt-dlp` para obter o áudio do YouTube
+  - `ffmpeg` para normalizar o áudio para transcrição
+  - API compatível com Whisper para STT com timestamps por segmento
+- A transcrição por áudio é retornada para o frontend já no mesmo formato normalizado de transcript.
+- O frontend continua priorizando transcript com timestamps reais sempre que ele existir, inclusive quando vier do áudio fallback.
+
+Decisão técnica:
+- A implementação adotada usa Whisper de forma compatível com API hospedada, e não Whisper local no container.
+- Motivo: menor complexidade operacional local, melhor caminho para deploy futuro no GCP e troca mais simples de provider no futuro.
+
+Depuração adicional aplicada:
+- Foi criado o endpoint `/api/debug/audio-transcription/:videoId` para testar somente o fallback por áudio.
+- O backend agora registra de forma resumida a configuração usada na tentativa de transcrição por áudio.
+- Erros de socket no upload para o provider passaram a retornar mensagem operacional mais clara, indicando possível problema de URL, autenticação ou compatibilidade do endpoint.
+
+Ajuste de consistência estrutural:
+- Foi adicionado pós-processamento para reconciliar categorias quando o mesmo bloco de letra aparece com rótulos conflitantes.
+- Blocos repetidos com letra idêntica ou muito próxima passam a convergir para o mesmo tipo estrutural.
+- Casos como o mesmo texto aparecendo como `Verso 3` e depois `Refrão` passaram a ser corrigidos automaticamente.
+- Versos agora só são numerados de forma estável quando o texto realmente representa um bloco distinto.
+
+Refinamento adicional da reconciliação:
+- A ordem de reconhecimento foi corrigida para evitar que `Pré-Refrão` fosse absorvido incorretamente por `Refrão`.
+- Blocos repetidos passaram a ser promovidos com mais agressividade para `Refrão` quando a recorrência estrutural é forte.
+- Seções instrumentais sem letra agora são reconciliadas considerando posição e tipo provável: `Introdução`, `Interlúdio` ou `Encerramento`.
+- A reconciliação passou a considerar explicitamente `Pré-Refrão`, `Ponte` e `Ministração falada`, e não apenas `Verso` e `Refrão`.
+
+Correção de prioridade entre transcript e letra oficial:
+- Quando o transcript vindo do áudio fallback tem alta confiança, a estratégia passa a priorizar transcript em vez de tratar a música como `official_lyrics_priority`.
+- A letra oficial deixa de sobrescrever cegamente a estrutura em casos com transcript de áudio forte.
+- Blocos classificados como `Ministração falada` deixam de receber substituição automática pela letra oficial.
+- A aplicação da letra oficial foi restringida a seções cantadas, evitando contaminar `Introdução`, `Interlúdio`, `Solo`, `Encerramento` e `Ministração falada`.
+
+Refino de modelo e prompt estrutural:
+- O prompt da etapa estrutural foi endurecido para diferenciar melhor `Verso`, `Pré-Refrão`, `Refrão`, `Ponte` e `Ministração falada`.
+- A heurística automática ficou menos agressiva na promoção para `Refrão`; repetição sozinha deixou de ser suficiente.
+- Foi adicionada a variável `VITE_STRUCTURE_LLM_MODEL` para usar um modelo mais forte especificamente na inferência estrutural.
+
+Mudança adicional de estratégia:
+- Quando há transcript de áudio forte e letra oficial forte, a rotulagem final das seções cantadas passa a ser feita de forma mais determinística.
+- O LLM segue ajudando com limites e estrutura-base, mas `Verso`, `Pré-Refrão`, `Refrão` e `Ponte` passam a ser consolidados por regras sobre repetição, posição e função do bloco.
+- A ideia é reduzir o colapso indevido de quase tudo para `Refrão`.
+
+Ajuste específico para refrão curto:
+- Quando um bloco muito curto rotulado como `Refrão` funciona apenas como fechamento natural do bloco anterior, ele passa a ser fundido ao bloco anterior.
+- Isso evita a separação artificial entre `Pré-Refrão` e um refrão mínimo como `Estamos de pé` quando, musicalmente, o refrão completo é o bloco inteiro.
+
+Ressegmentação antes da taxonomia final:
+- Foi adicionada uma etapa para consolidar pares adjacentes recorrentes em uma única unidade estrutural antes da rotulagem final.
+- O objetivo é aproximar mais o comportamento dos casos com transcript de áudio forte do padrão observado nos vídeos que já chegam com transcript bom.
+
+Proteção contra salvamento vazio:
+- O fluxo de pós-processamento agora preserva a última estrutura válida caso alguma etapa de merge/relabel retorne lista vazia.
+- Quando há letra oficial forte e transcript de áudio forte, mas o LLM vier sem blocos, a aplicação passa a construir um fallback temporal a partir da duração do transcript.
+- Isso evita que a música seja salva com `original_structure: []` e o frontend retorne vazio.
+
+2026-04-26
+
+Correção: adição de músicas a Setlists
+
+- Motivo: o frontend chamava `update` em `Setlist` mas o cliente local e o servidor
+  não implementavam os métodos/rotas para `PUT`/`DELETE`, o que impedia adicionar/remover
+  músicas do setlist na UI.
+- Alterações aplicadas:
+  - `src/api/base44Client.js`: adicionei `Setlist.update(id, data)` e `Setlist.delete(id)`
+    quando `VITE_USE_GEMINI` está ativo, permitindo que o frontend faça `PUT`/`DELETE`.
+  - `server/index.js`: adicionei rotas `PUT /api/apps/:appId/entities/Setlist/:id`
+    e `DELETE /api/apps/:appId/entities/Setlist/:id` para suportar atualização e remoção.
+- Operacional:
+  - Reiniciei o container `server` para carregar as alterações (`docker compose restart server`).
+  - Validação rápida via API: `PUT` em um setlist de teste atualizou `song_ids` com sucesso.
+
+Próximo passo recomendado:
+- Testar a UI clicando em `Adicionar Música` em um `Setlist` e confirmar que a música
+  aparece na lista e que o backend grava `song_ids` corretamente.
+
+2026-04-26 (validação)
+
+- Resultado: Testes manuais via UI confirmaram que adicionar e remover músicas em `Setlist` funcionam corretamente e as mudanças persistem no backend.
+- Ações realizadas: recompilei e reiniciei o serviço `web` para aplicar o cliente atualizado; o `server` já recebeu as rotas `PUT`/`DELETE`.
+
+
