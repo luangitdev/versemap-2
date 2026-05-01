@@ -822,20 +822,28 @@ function alignStructureLyricsWithOfficial(structure, lyricsText) {
   });
 }
 
-function buildStructureFromOfficialLyrics(lyricsText) {
+function buildStructureFromOfficialLyrics(lyricsText, totalDurationMs = 0) {
   const stanzas = splitOfficialLyricsStanzas(lyricsText);
   if (!stanzas.length) return [];
 
-  const estimatedSectionMs = 30000;
+  const estimatedSectionMs = totalDurationMs > 0
+    ? Math.max(12000, Math.round(totalDurationMs / Math.max(stanzas.length, 1)))
+    : 30000;
+  const effectiveTotalMs = totalDurationMs > 0 ? totalDurationMs : estimatedSectionMs * stanzas.length;
+
   return stanzas.map((stanza, index) => {
     const startMs = index * estimatedSectionMs;
-    const endMs = (index + 1) * estimatedSectionMs;
+    const endMs = index === stanzas.length - 1
+      ? effectiveTotalMs
+      : Math.min(effectiveTotalMs, (index + 1) * estimatedSectionMs);
     return {
       section: `Parte ${index + 1}`,
       start_time: formatTimestamp(startMs),
       end_time: formatTimestamp(endMs),
       lyrics: stanza,
-      notes: 'Estrutura derivada da letra oficial; timestamps estimados por ausência de transcript.',
+      notes: totalDurationMs > 0
+        ? 'Estrutura derivada da letra oficial; timestamps estimados a partir da duração real do vídeo.'
+        : 'Estrutura derivada da letra oficial; timestamps estimados por ausência de transcript.',
     };
   });
 }
@@ -850,59 +858,67 @@ function estimateTranscriptDurationMs(entries) {
   return Math.max(0, Math.round(offsetMs + durationMs));
 }
 
-function buildStructureFromOfficialLyricsWithTranscriptTiming(lyricsText, transcriptEntries) {
+function buildStructureFromOfficialLyricsWithTranscriptTiming(lyricsText, transcriptEntries, totalDurationMs = 0) {
   const stanzas = splitOfficialLyricsStanzas(lyricsText);
   if (!stanzas.length) return [];
 
   const transcriptDurationMs = estimateTranscriptDurationMs(transcriptEntries);
-  if (!transcriptDurationMs) {
+  const effectiveDurationMs = transcriptDurationMs > 0 ? transcriptDurationMs : totalDurationMs;
+
+  if (!effectiveDurationMs) {
     return buildStructureFromOfficialLyrics(lyricsText);
   }
 
   const sectionDurationMs = Math.max(
     12000,
-    Math.round(transcriptDurationMs / Math.max(stanzas.length, 1))
+    Math.round(effectiveDurationMs / Math.max(stanzas.length, 1))
   );
 
   return stanzas.map((stanza, index) => {
     const startMs = index * sectionDurationMs;
     const endMs = index === stanzas.length - 1
-      ? transcriptDurationMs
-      : Math.min(transcriptDurationMs, (index + 1) * sectionDurationMs);
+      ? effectiveDurationMs
+      : Math.min(effectiveDurationMs, (index + 1) * sectionDurationMs);
 
     return {
       section: `Parte ${index + 1}`,
       start_time: formatTimestamp(startMs),
       end_time: formatTimestamp(endMs),
       lyrics: stanza,
-      notes: 'Estrutura derivada da letra oficial; tempos aproximados a partir da duração do transcript de áudio.',
+      notes: transcriptDurationMs > 0
+        ? 'Estrutura derivada da letra oficial; tempos aproximados a partir da duração do transcript de áudio.'
+        : 'Estrutura derivada da letra oficial; tempos aproximados a partir da duração do vídeo.',
     };
   });
 }
 
-function buildStructureFromTranscriptFallback(transcriptEntries) {
+function buildStructureFromTranscriptFallback(transcriptEntries, totalDurationMs = 0) {
   const entries = Array.isArray(transcriptEntries) ? transcriptEntries.filter(Boolean) : [];
-  if (!entries.length) return [];
+  const transcriptDurationMs = estimateTranscriptDurationMs(entries);
+  const effectiveDurationMs = transcriptDurationMs > 0 ? transcriptDurationMs : totalDurationMs;
 
-  const transcriptDurationMs = estimateTranscriptDurationMs(entries) || 180000;
-  const suggestedSections = Math.max(3, Math.min(10, Math.round(transcriptDurationMs / 45000)));
-  const sectionDurationMs = Math.max(15000, Math.round(transcriptDurationMs / suggestedSections));
-  const totalSections = Math.max(1, Math.ceil(transcriptDurationMs / sectionDurationMs));
+  if (!effectiveDurationMs) return [];
+
+  const suggestedSections = Math.max(3, Math.min(10, Math.round(effectiveDurationMs / 45000)));
+  const sectionDurationMs = Math.max(15000, Math.round(effectiveDurationMs / suggestedSections));
+  const totalSections = Math.max(1, Math.ceil(effectiveDurationMs / sectionDurationMs));
 
   const structure = [];
   for (let index = 0; index < totalSections; index += 1) {
     const startMs = index * sectionDurationMs;
     const endMs = index === totalSections - 1
-      ? transcriptDurationMs
-      : Math.min(transcriptDurationMs, (index + 1) * sectionDurationMs);
+      ? effectiveDurationMs
+      : Math.min(effectiveDurationMs, (index + 1) * sectionDurationMs);
 
-    const lines = entries
-      .filter(entry => {
-        const offset = toFiniteNumber(entry?.offset_ms);
-        return offset >= startMs && offset < endMs;
-      })
-      .map(entry => String(entry?.text || '').trim())
-      .filter(Boolean);
+    const lines = entries.length
+      ? entries
+          .filter(entry => {
+            const offset = toFiniteNumber(entry?.offset_ms);
+            return offset >= startMs && offset < endMs;
+          })
+          .map(entry => String(entry?.text || '').trim())
+          .filter(Boolean)
+      : [];
 
     const dedupedLines = lines.filter((line, lineIndex) => lineIndex === 0 || line !== lines[lineIndex - 1]);
     structure.push({
@@ -910,7 +926,9 @@ function buildStructureFromTranscriptFallback(transcriptEntries) {
       start_time: formatTimestamp(startMs),
       end_time: formatTimestamp(endMs),
       lyrics: dedupedLines.join('\n').trim(),
-      notes: 'Estrutura estimada automaticamente a partir do transcript disponível.',
+      notes: entries.length
+        ? 'Estrutura estimada automaticamente a partir do transcript disponível.'
+        : 'Estrutura estimada a partir da duração do vídeo; sem transcript disponível.',
     });
   }
 
@@ -941,9 +959,9 @@ function buildEmergencyStructure() {
   }];
 }
 
-function sanitizeLyricsOnlyStructure(structure, lyricsText) {
+function sanitizeLyricsOnlyStructure(structure, lyricsText, totalDurationMs = 0) {
   const base = Array.isArray(structure) ? structure : [];
-  if (!base.length) return buildStructureFromOfficialLyrics(lyricsText);
+  if (!base.length) return buildStructureFromOfficialLyrics(lyricsText, totalDurationMs);
 
   return base.map((section, index) => {
     if (typeof section !== 'object' || !section) return section;
@@ -1004,6 +1022,41 @@ export default function AddSong() {
       // ignora erro, segue sem título
     }
 
+    // --- Spotify: busca BPM, tonalidade e seções estruturais (fonte primária, rápida) ---
+    let spotifyInfo = null;
+    let spotifyKey  = '';
+    let spotifyBpm  = 0;
+    let spotifySections = null;
+    if (videoTitle && videoAuthor) {
+      try {
+        const titleCandidatesForSpotify = buildTitleCandidates(videoTitle, videoAuthor);
+        const artistCandidatesForSpotify = buildArtistCandidates(videoAuthor, videoTitle);
+        const spotifyTitle  = titleCandidatesForSpotify[0] || videoTitle;
+        const spotifyArtist = artistCandidatesForSpotify[0] || videoAuthor;
+        const spotifyRes = await fetch(
+          `/api/spotify/track-info?title=${encodeURIComponent(spotifyTitle)}&artist=${encodeURIComponent(spotifyArtist)}`
+        );
+        if (spotifyRes.ok) {
+          const spotifyData = await spotifyRes.json();
+          if (spotifyData?.ok) {
+            spotifyInfo = spotifyData;
+            if (spotifyData.key && (spotifyData.key_confidence || 0) >= 0.5) {
+              spotifyKey = spotifyData.key;
+            }
+            if (spotifyData.bpm > 0 && (spotifyData.bpm_confidence || 0) >= 0.5) {
+              spotifyBpm = spotifyData.bpm;
+            }
+            if (Array.isArray(spotifyData.sections) && spotifyData.sections.length > 0) {
+              spotifySections = spotifyData.sections;
+            }
+          }
+        }
+      } catch (e) {
+        // Spotify indisponível; segue com pipeline de áudio convencional
+        console.warn('[spotify] track-info fetch error:', e.message);
+      }
+    }
+
     // Busca transcript com timestamps (normalizando unidade s/ms)
     let transcriptText = '';
     let transcriptEntries = [];
@@ -1042,6 +1095,27 @@ export default function AddSong() {
 
     const transcriptConfidence = scoreTranscriptQuality(transcriptEntries, transcriptMeta.confidence);
     const hasUsableTranscript = transcriptConfidence >= 0.55;
+
+    // Extract audio analysis from backend if available (fallback when Spotify is unavailable)
+    const audioAnalysis = transcriptMeta?.audio_analysis || null;
+    const inferredStructureFromAudio = spotifySections || transcriptMeta?.inferred_structure || null;
+    const videoDurationSec = Number.isFinite(transcriptMeta?.video_duration_sec)
+      ? transcriptMeta.video_duration_sec
+      : (spotifyInfo?.spotifyTrack?.duration_ms ? spotifyInfo.spotifyTrack.duration_ms / 1000 : 0);
+
+    // Use Spotify key/bpm as primary source; fall back to librosa audio analysis
+    let audioKey = spotifyKey || '';
+    let audioBpm = spotifyBpm || 0;
+    if (!audioKey || !audioBpm) {
+      if (audioAnalysis) {
+        if (!audioKey && audioAnalysis.key && typeof audioAnalysis.key === 'string' && (audioAnalysis.key_confidence || 0) >= 0.4) {
+          audioKey = audioAnalysis.key;
+        }
+        if (!audioBpm && audioAnalysis.bpm > 0 && (audioAnalysis.bpm_confidence || 0) >= 0.4) {
+          audioBpm = audioAnalysis.bpm;
+        }
+      }
+    }
 
     // Busca letra oficial com variações de título/artista, escolhendo o melhor match em vez do primeiro hit
     try {
@@ -1159,6 +1233,10 @@ ESTRATEGIA_DE_FONTE: ${sourceStrategy}
 - OFFICIAL_LYRICS_MATCHED_TITLE: ${lyricsMeta?.matched_title || 'none'}
 - OFFICIAL_LYRICS_MATCHED_ARTIST: ${lyricsMeta?.matched_artist || 'none'}
 - TRANSCRIPT_PRIORITY: ${transcriptPriority}
+- SPOTIFY_KEY: ${spotifyKey || 'none'}
+- SPOTIFY_BPM: ${spotifyBpm || 'none'}
+- SPOTIFY_TRACK_ID: ${spotifyInfo?.trackId || 'none'}
+- SPOTIFY_SECTIONS_COUNT: ${spotifySections ? spotifySections.length : 0}
 `;
 
     const trustedOfficialLyricsText = hasStrongOfficialLyrics ? lyricsText : '';
@@ -1343,7 +1421,20 @@ Retorne APENAS um JSON válido (sem markdown, sem texto adicional):
       return best.mode === 'min' ? `${tonicName}m` : tonicName;
     };
 
-    const detectedKey = parsed.key && parsed.key.length <= 3 ? parsed.key : (inferKeyFromChords(parsed.chords) || extractKeyFromChords(parsed.chords));
+    // Priority for key: audio analysis > LLM > chord inference
+    let detectedKey = parsed.key && parsed.key.length <= 3 ? parsed.key : '';
+    if (!detectedKey && audioKey) {
+      detectedKey = audioKey;
+    }
+    if (!detectedKey) {
+      detectedKey = inferKeyFromChords(parsed.chords) || extractKeyFromChords(parsed.chords) || '';
+    }
+
+    // Priority for BPM: audio analysis > LLM
+    let detectedBpm = parsed.bpm > 0 ? parsed.bpm : 0;
+    if (!detectedBpm && audioBpm > 0) {
+      detectedBpm = audioBpm;
+    }
 
     const reliableTextSource = hasStrongOfficialLyrics || hasUsableTranscript;
     const parsedStructure = Array.isArray(parsed.structure) ? parsed.structure.filter(Boolean) : [];
@@ -1365,7 +1456,7 @@ Retorne APENAS um JSON válido (sem markdown, sem texto adicional):
     };
 
     if (hasStrongOfficialLyrics && shouldInferStructureFromLyricsOnly) {
-      sanitizedStructure = sanitizeLyricsOnlyStructure(sanitizedStructure, lyricsText);
+      sanitizedStructure = sanitizeLyricsOnlyStructure(sanitizedStructure, lyricsText, videoDurationSec * 1000);
     }
     const shouldAlignOfficialLyrics = hasStrongOfficialLyrics && transcriptPriority !== 'high';
     if (shouldAlignOfficialLyrics) {
@@ -1401,18 +1492,21 @@ Retorne APENAS um JSON válido (sem markdown, sem texto adicional):
       });
     }
     if (hasStrongOfficialLyrics && shouldInferStructureFromLyricsOnly && !sanitizedStructure.length) {
-      sanitizedStructure = buildStructureFromOfficialLyrics(lyricsText);
+      sanitizedStructure = buildStructureFromOfficialLyrics(lyricsText, videoDurationSec * 1000);
     }
     if (!sanitizedStructure.length && hasStrongOfficialLyrics && transcriptPriority === 'high') {
-      sanitizedStructure = buildStructureFromOfficialLyricsWithTranscriptTiming(lyricsText, transcriptEntries);
+      sanitizedStructure = buildStructureFromOfficialLyricsWithTranscriptTiming(lyricsText, transcriptEntries, videoDurationSec * 1000);
       sanitizedStructure = reconcileStructureSectionLabels(sanitizedStructure);
+    }
+    if (!sanitizedStructure.length && inferredStructureFromAudio?.length) {
+      sanitizedStructure = reconcileStructureSectionLabels(inferredStructureFromAudio);
     }
     if (!sanitizedStructure.length && parsedStructure.length) {
       sanitizedStructure = reconcileStructureSectionLabels(parsedStructure);
     }
-    if (!sanitizedStructure.length && transcriptEntries.length) {
+    if (!sanitizedStructure.length && (transcriptEntries.length || videoDurationSec > 0)) {
       sanitizedStructure = reconcileStructureSectionLabels(
-        buildStructureFromTranscriptFallback(transcriptEntries)
+        buildStructureFromTranscriptFallback(transcriptEntries, videoDurationSec * 1000)
       );
     }
     if (!sanitizedStructure.length) {
@@ -1422,14 +1516,22 @@ Retorne APENAS um JSON válido (sem markdown, sem texto adicional):
       .filter(Boolean)
       .map((section, index) => normalizeStructureSection(section, index));
 
+    // Duration fallback: use video duration if parsed.duration is empty
+    let detectedDuration = parsed.duration || '';
+    if (!detectedDuration && videoDurationSec > 0) {
+      const mins = Math.floor(videoDurationSec / 60);
+      const secs = Math.round(videoDurationSec % 60);
+      detectedDuration = `${mins}:${String(secs).padStart(2, '0')}`;
+    }
+
     const songData = {
       title: parsed.title || videoTitle || 'Música sem título',
       artist: parsed.artist || videoAuthor || '',
       youtube_url: url,
       thumbnail_url: thumbnailUrl || '',
       key: detectedKey || '',
-      bpm: parsed.bpm || 0,
-      duration: parsed.duration || '',
+      bpm: detectedBpm || parsed.bpm || 0,
+      duration: detectedDuration,
       original_structure: sanitizedStructure,
       edited_structure: [],
       chords: parsed.chords || '',
@@ -1446,6 +1548,17 @@ Retorne APENAS um JSON válido (sem markdown, sem texto adicional):
         ...lyricsMeta,
         accepted_as_official: hasStrongOfficialLyrics,
         query_used: lyricsQueryUsed || lyricsMeta.query_used || '',
+      } : null,
+      audio_analysis: audioAnalysis || null,
+      spotify_info: spotifyInfo ? {
+        trackId     : spotifyInfo.trackId,
+        bpm         : spotifyInfo.bpm,
+        key         : spotifyInfo.key,
+        key_confidence: spotifyInfo.key_confidence,
+        bpm_confidence: spotifyInfo.bpm_confidence,
+        time_signature: spotifyInfo.time_signature,
+        track       : spotifyInfo.spotifyTrack,
+        sections_count: (spotifyInfo.sections || []).length,
       } : null,
     };
 
