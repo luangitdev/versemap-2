@@ -236,6 +236,10 @@ async function getTrackInfo(candidates) {
     console.warn('[spotify] audio data fetch failed:', err.message);
   }
 
+  if (!features || features.tempo == null) {
+    console.warn(`[spotify] audio-features unavailable for trackId=${trackId} ("${track.name}" by ${(track.artists||[]).map(a=>a.name).join(', ')}) — common for live/indie tracks`);
+  }
+
   const bpm             = features?.tempo ? Math.round(features.tempo * 100) / 100 : 0;
   const key             = decodeSpotifyKey(features?.key ?? -1, features?.mode ?? 1);
   // Spotify doesn't expose key/bpm confidence directly; use danceability + valence as proxy
