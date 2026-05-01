@@ -47,21 +47,57 @@ export default function SongDetail() {
 
   const handleReanalyze = async () => {
     if (!song?.youtube_url) return toast.error('Vídeo não disponível para análise');
-    const vid = new URL(song.youtube_url).searchParams.get('v') || song.youtube_url.split('/').pop();
+    const vid = song.youtube_url.match(/(?:v=|youtu\.be\/)([a-zA-Z0-9_-]{11})/)?.[1]
+      || song.youtube_url.split('/').pop();
     setReanalyzing(true);
-    toast.loading('Reanalisando áudio...');
+    toast.loading('Reanalisando...');
     try {
-      const API_BASE = import.meta.env.VITE_LOCAL_API_BASE || (typeof window !== 'undefined' ? `${window.location.protocol}//${window.location.hostname}:3000` : 'http://localhost:3000');
-      const resp = await fetch(`${API_BASE}/api/debug/audio-transcription/${vid}`);
-      if (!resp.ok) throw new Error('Falha ao reanalisar áudio');
-      const data = await resp.json();
-      const meta = data.meta || {};
-      const analysis = meta.audio_analysis || {};
-      const inferred = meta.inferred_structure || null;
-      const update = { audio_analysis: analysis };
-      if (analysis.key) update.key = analysis.key;
-      if (analysis.bpm) update.bpm = analysis.bpm;
-      if (inferred) update.original_structure = inferred;
+      const API_BASE = import.meta.env.VITE_LOCAL_API_BASE || `${window.location.protocol}//${window.location.hostname}:3000`;
+      const update = {};
+
+      // 1. Tenta Spotify primeiro (rápido: ~300ms)
+      const title  = song.title  || '';
+      const artist = song.artist || '';
+      if (title) {
+        try {
+          const params = new URLSearchParams({ title, artist });
+          // Também tenta invertido caso título/artista estejam trocados
+          if (title && artist) params.set('title2', artist), params.set('artist2', title);
+          const spRes = await fetch(`/api/spotify/track-info?${params}`);
+          if (spRes.ok) {
+            const spData = await spRes.json();
+            if (spData?.ok) {
+              if (spData.key)  update.key  = spData.key;
+              if (spData.bpm)  update.bpm  = spData.bpm;
+              update.spotify_info = {
+                trackId: spData.trackId,
+                bpm: spData.bpm,
+                key: spData.key,
+                key_confidence: spData.key_confidence,
+                bpm_confidence: spData.bpm_confidence,
+                time_signature: spData.time_signature,
+                sections_count: (spData.sections || []).length,
+                track: spData.spotifyTrack,
+              };
+            }
+          }
+        } catch (_) { /* Spotify indisponível, segue para áudio */ }
+      }
+
+      // 2. Fallback: pipeline de áudio (lento, mas completo — transcript + librosa)
+      if (!update.key || !update.bpm) {
+        const resp = await fetch(`${API_BASE}/api/debug/audio-transcription/${vid}`);
+        if (!resp.ok) throw new Error('Falha ao reanalisar áudio');
+        const data = await resp.json();
+        const meta = data.meta || {};
+        const analysis = meta.audio_analysis || {};
+        const inferred = meta.inferred_structure || null;
+        update.audio_analysis = analysis;
+        if (analysis.key && !update.key) update.key = analysis.key;
+        if (analysis.bpm && !update.bpm) update.bpm = analysis.bpm;
+        if (inferred) update.original_structure = inferred;
+      }
+
       await updateMutation.mutateAsync(update);
       toast.dismiss();
       toast.success('Reanálise aplicada');
