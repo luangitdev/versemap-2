@@ -1027,15 +1027,29 @@ export default function AddSong() {
     let spotifyKey  = '';
     let spotifyBpm  = 0;
     let spotifySections = null;
-    if (videoTitle && videoAuthor) {
+    if (videoTitle) {
       try {
-        const titleCandidatesForSpotify = buildTitleCandidates(videoTitle, videoAuthor);
+        const titleCandidatesForSpotify  = buildTitleCandidates(videoTitle, videoAuthor);
         const artistCandidatesForSpotify = buildArtistCandidates(videoAuthor, videoTitle);
-        const spotifyTitle  = titleCandidatesForSpotify[0] || videoTitle;
-        const spotifyArtist = artistCandidatesForSpotify[0] || videoAuthor;
-        const spotifyRes = await fetch(
-          `/api/spotify/track-info?title=${encodeURIComponent(spotifyTitle)}&artist=${encodeURIComponent(spotifyArtist)}`
-        );
+
+        // Primary candidate: best-guessed title + best-guessed artist
+        // Secondary: swap — treat first segment of video title as artist (common "Artist - Song" format)
+        // Tertiary: full video title as-is, no artist constraint
+        const t1 = titleCandidatesForSpotify[0]  || videoTitle;
+        const a1 = artistCandidatesForSpotify[0] || videoAuthor;
+        const t2 = titleCandidatesForSpotify[1]  || '';
+        const a2 = artistCandidatesForSpotify[1] || a1;
+        // Also try the segments swapped: first segment as artist, rest as title
+        // (handles "Artista - Música" where author is a distributor/label)
+        const titleSegments = cleanTitleDecorations(videoTitle).split(/[-–—|]/).map(s => s.trim()).filter(Boolean);
+        const t3 = titleSegments.length >= 2 ? titleSegments.slice(1).join(' - ') : '';
+        const a3 = titleSegments.length >= 2 ? titleSegments[0] : '';
+
+        const params = new URLSearchParams({ title: t1, artist: a1 });
+        if (t2) { params.set('title2', t2); params.set('artist2', a2); }
+        if (t3 && t3 !== t1) { params.set('title3', t3); params.set('artist3', a3); }
+
+        const spotifyRes = await fetch(`/api/spotify/track-info?${params}`);
         if (spotifyRes.ok) {
           const spotifyData = await spotifyRes.json();
           if (spotifyData?.ok) {

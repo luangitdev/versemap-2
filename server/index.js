@@ -1009,6 +1009,7 @@ app.get('/debug/analyze', async (req, res) => {
 
 // Spotify track-info endpoint — returns BPM, key, and structural sections from Spotify
 // GET /api/spotify/track-info?title=...&artist=...
+// Optional additional candidates: &title2=...&artist2=...&title3=...&artist3=...
 app.get('/api/spotify/track-info', async (req, res) => {
   if (!spotifyIsEnabled()) {
     return res.status(503).json({
@@ -1017,18 +1018,24 @@ app.get('/api/spotify/track-info', async (req, res) => {
     });
   }
 
-  const { title, artist } = req.query;
-  if (!title || !artist) {
-    return res.status(400).json({ error: 'title and artist query params are required' });
+  const { title, artist, title2, artist2, title3, artist3 } = req.query;
+  if (!title) {
+    return res.status(400).json({ error: 'title query param is required' });
   }
 
+  // Build candidate list: primary + optional extras (allows frontend to send richer hints)
+  const candidates = [
+    { title: String(title), artist: String(artist || '') },
+    title2 ? { title: String(title2), artist: String(artist2 || artist || '') } : null,
+    title3 ? { title: String(title3), artist: String(artist3 || artist || '') } : null,
+  ].filter(Boolean);
+
   try {
-    const info = await spotifyGetTrackInfo(String(title), String(artist));
+    const info = await spotifyGetTrackInfo(candidates);
     if (!info) {
       return res.status(404).json({
         error: 'Track not found on Spotify',
-        title,
-        artist,
+        candidates,
         enabled: true,
       });
     }

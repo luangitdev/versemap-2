@@ -88,22 +88,47 @@ async function spotifyGet(path) {
 }
 
 /**
- * Search for a track on Spotify.
+ * Search for a track on Spotify using progressive fallback strategies.
+ *
+ * Strategy order:
+ *   1. Structured: track:{title} artist:{artist}          (most precise)
+ *   2. Free-text:  {title} {artist}                       (looser, handles label names)
+ *   3. Title-only: track:{title}                          (last resort)
+ *
  * Returns the best-matching track object or null.
  */
 async function searchTrack(title, artist) {
-  const q   = encodeURIComponent(`track:${title} artist:${artist}`);
-  const data = await spotifyGet(`/search?q=${q}&type=track&limit=5&market=BR`);
-  const items = data?.tracks?.items ?? [];
-  if (!items.length) return null;
+  const strategies = [
+    // 1. Structured query
+    `/search?q=${encodeURIComponent(`track:${title} artist:${artist}`)}&type=track&limit=5&market=BR`,
+    // 2. Free-text query (tolerates artist being a label/channel name)
+    `/search?q=${encodeURIComponent(`${title} ${artist}`)}&type=track&limit=5&market=BR`,
+    // 3. Title-only (last resort)
+    `/search?q=${encodeURIComponent(`track:${title}`)}&type=track&limit=5&market=BR`,
+  ];
 
-  // Prefer exact artist match, otherwise take first result
   const artistNorm = String(artist || '').toLowerCase().trim();
-  const exact = items.find(item =>
-    Array.isArray(item.artists) &&
-    item.artists.some(a => String(a.name || '').toLowerCase().trim() === artistNorm)
-  );
-  return exact || items[0];
+
+  for (const path of strategies) {
+    let data;
+    try {
+      data = await spotifyGet(path);
+    } catch {
+      continue;
+    }
+
+    const items = data?.tracks?.items ?? [];
+    if (!items.length) continue;
+
+    // Prefer exact artist name match; otherwise take first result
+    const exact = items.find(item =>
+      Array.isArray(item.artists) &&
+      item.artists.some(a => String(a.name || '').toLowerCase().trim() === artistNorm)
+    );
+    return exact || items[0];
+  }
+
+  return null;
 }
 
 /**
@@ -165,20 +190,36 @@ function convertSpotifySection(spotifySection, index, total) {
 /**
  * Main entry point.
  *
- * Given a song title and artist (extracted from YouTube oEmbed),
- * returns { trackId, bpm, key, key_confidence, bpm_confidence, sections, spotifyTrack }
- * or null if Spotify is disabled or the track is not found.
+ * Given one or more title+artist pairs (extracted from YouTube oEmbed),
+ * tries each pair in order until a Spotify track is found.
+ *
+ * `candidates` is an array of { title, artist } objects (at least one required).
+ *
+ * Returns { trackId, bpm, key, key_confidence, bpm_confidence, sections, spotifyTrack }
+ * or null if Spotify is disabled or no track is found for any candidate.
  */
-async function getTrackInfo(title, artist) {
+async function getTrackInfo(candidates) {
   if (!isEnabled()) return null;
 
-  let track;
-  try {
-    track = await searchTrack(title, artist);
-  } catch (err) {
-    console.warn('[spotify] search failed:', err.message);
-    return null;
+  // Accept legacy (title, artist) signature for backwards compatibility
+  if (typeof candidates === 'string') {
+    const artist = arguments[1] || '';
+    candidates = [{ title: candidates, artist }];
   }
+
+  if (!Array.isArray(candidates) || !candidates.length) return null;
+
+  let track = null;
+  for (const { title, artist } of candidates) {
+    if (!title) continue;
+    try {
+      track = await searchTrack(title, artist || '');
+    } catch (err) {
+      console.warn('[spotify] search failed for', title, '/', artist, ':', err.message);
+    }
+    if (track) break;
+  }
+
   if (!track?.id) return null;
 
   const trackId = track.id;
