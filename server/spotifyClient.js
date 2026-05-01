@@ -18,9 +18,6 @@
 const SPOTIFY_TOKEN_URL = 'https://accounts.spotify.com/api/token';
 const SPOTIFY_API_BASE  = 'https://api.spotify.com/v1';
 
-// Pitch class → note name mapping (Spotify returns 0–11, -1 = no key detected)
-const PITCH_NAMES = ['C', 'C#', 'D', 'D#', 'E', 'F', 'F#', 'G', 'G#', 'A', 'A#', 'B'];
-
 // In-memory token cache
 let _tokenCache = null; // { accessToken, expiresAt }
 
@@ -67,16 +64,19 @@ async function getAccessToken() {
   return _tokenCache.accessToken;
 }
 
-async function spotifyGet(path) {
+async function spotifyGet(path, _attempt = 0) {
   const token = await getAccessToken();
   const res   = await fetch(`${SPOTIFY_API_BASE}${path}`, {
     headers: { Authorization: `Bearer ${token}` },
   });
 
   if (res.status === 429) {
-    const retryAfter = parseInt(res.headers.get('Retry-After') || '2', 10);
-    await new Promise(r => setTimeout(r, retryAfter * 1000));
-    return spotifyGet(path);
+    if (_attempt >= 4) throw new Error(`Spotify rate-limited after ${_attempt + 1} attempts: ${path}`);
+    // Respect Retry-After header; add exponential backoff on top
+    const retryAfter = parseInt(res.headers.get('Retry-After') || '1', 10);
+    const backoff    = retryAfter * 1000 + Math.pow(2, _attempt) * 500;
+    await new Promise(r => setTimeout(r, backoff));
+    return spotifyGet(path, _attempt + 1);
   }
 
   if (!res.ok) {
@@ -87,24 +87,42 @@ async function spotifyGet(path) {
   return res.json();
 }
 
+// Palavras que indicam versão ao vivo / acústica / alternativa sem audio-features confiável
+const LIVE_KEYWORDS = /\b(ao vivo|live|acustico|acústico|unplugged|playback|instrumental|remix|cover)\b/i;
+
+/**
+ * Returns true if the track name/album looks like a live/acoustic version.
+ */
+function isLikelyLive(track) {
+  const name  = String(track?.name  || '');
+  const album = String(track?.album?.name || '');
+  return LIVE_KEYWORDS.test(name) || LIVE_KEYWORDS.test(album);
+}
+
 /**
  * Search for a track on Spotify using progressive fallback strategies.
  *
  * Strategy order:
- *   1. Structured: track:{title} artist:{artist}          (most precise)
- *   2. Free-text:  {title} {artist}                       (looser, handles label names)
- *   3. Title-only: track:{title}                          (last resort)
+ *   1. Structured: track:{title} artist:{artist}   (most precise)
+ *   2. Free-text:  {title} {artist}                (tolerates label/channel names)
+ *   3. Title-only: track:{title}                   (last resort)
  *
+ * Within each strategy, studio versions are preferred over live/acoustic.
  * Returns the best-matching track object or null.
  */
 async function searchTrack(title, artist) {
+  // Strip live/acoustic decorations from the title before querying —
+  // helps when the YouTube title is e.g. "Há um Lugar (Ao Vivo)" but we
+  // want the studio track on Spotify.
+  const cleanTitle = title.replace(LIVE_KEYWORDS, '').replace(/\s*[-–()\[\]]+\s*$/, '').trim() || title;
+
   const strategies = [
-    // 1. Structured query
-    `/search?q=${encodeURIComponent(`track:${title} artist:${artist}`)}&type=track&limit=5&market=BR`,
-    // 2. Free-text query (tolerates artist being a label/channel name)
-    `/search?q=${encodeURIComponent(`${title} ${artist}`)}&type=track&limit=5&market=BR`,
-    // 3. Title-only (last resort)
-    `/search?q=${encodeURIComponent(`track:${title}`)}&type=track&limit=5&market=BR`,
+    // 1. Structured with clean title
+    `/search?q=${encodeURIComponent(`track:${cleanTitle} artist:${artist}`)}&type=track&limit=8&market=BR`,
+    // 2. Free-text (tolerates artist being a label/channel name)
+    `/search?q=${encodeURIComponent(`${cleanTitle} ${artist}`)}&type=track&limit=8&market=BR`,
+    // 3. Title-only clean (last resort)
+    `/search?q=${encodeURIComponent(`track:${cleanTitle}`)}&type=track&limit=8&market=BR`,
   ];
 
   const artistNorm = String(artist || '').toLowerCase().trim();
@@ -120,71 +138,18 @@ async function searchTrack(title, artist) {
     const items = data?.tracks?.items ?? [];
     if (!items.length) continue;
 
-    // Prefer exact artist name match; otherwise take first result
-    const exact = items.find(item =>
-      Array.isArray(item.artists) &&
-      item.artists.some(a => String(a.name || '').toLowerCase().trim() === artistNorm)
-    );
-    return exact || items[0];
+    // Score each result: prefer artist match + prefer studio over live
+    const scored = items.map(item => {
+      const artistMatch = Array.isArray(item.artists) &&
+        item.artists.some(a => String(a.name || '').toLowerCase().trim() === artistNorm);
+      const liveFlag = isLikelyLive(item);
+      return { item, score: (artistMatch ? 2 : 0) + (liveFlag ? 0 : 1) };
+    });
+    scored.sort((a, b) => b.score - a.score);
+    return scored[0].item;
   }
 
   return null;
-}
-
-/**
- * Converts Spotify pitch class + mode into a key string like "G", "Am", "F#m".
- */
-function decodeSpotifyKey(pitchClass, mode) {
-  if (pitchClass === -1 || pitchClass == null) return '';
-  const root = PITCH_NAMES[pitchClass] ?? '';
-  // mode: 1 = major, 0 = minor
-  return mode === 0 ? `${root}m` : root;
-}
-
-/**
- * Converts Spotify audio-analysis sections into the same shape as
- * inferSectionsFromTranscriptEntries() output used elsewhere in the project.
- *
- * Spotify sections have: { start (s), duration (s), loudness, tempo, key, mode }
- * We return:             { section, start_time, end_time, lyrics, notes }
- */
-function convertSpotifySection(spotifySection, index, total) {
-  const startMs = Math.round((spotifySection.start ?? 0) * 1000);
-  const endMs   = Math.round(((spotifySection.start ?? 0) + (spotifySection.duration ?? 0)) * 1000);
-
-  const formatTime = (ms) => {
-    const s    = Math.round(ms / 1000);
-    const mins = Math.floor(s / 60);
-    const secs = s % 60;
-    return `${mins}:${String(secs).padStart(2, '0')}`;
-  };
-
-  // Heuristic section naming based on position + loudness
-  let sectionName;
-  if (index === 0) {
-    sectionName = 'Introdução';
-  } else if (index === total - 1) {
-    sectionName = 'Encerramento';
-  } else {
-    // Spotify sections don't have lyrical labels; use generic "Parte N"
-    // The LLM will rename them based on transcript + lyrics later.
-    sectionName = `Parte ${index + 1}`;
-  }
-
-  const sectionKey  = decodeSpotifyKey(spotifySection.key, spotifySection.mode);
-  const sectionTempo = Math.round(spotifySection.tempo ?? 0);
-  const notesParts  = [];
-  if (sectionKey)   notesParts.push(`Tom: ${sectionKey}`);
-  if (sectionTempo) notesParts.push(`Tempo: ${sectionTempo} BPM`);
-  notesParts.push('Seção derivada da análise Spotify.');
-
-  return {
-    section   : sectionName,
-    start_time: formatTime(startMs),
-    end_time  : formatTime(endMs),
-    lyrics    : '',
-    notes     : notesParts.join(' | '),
-  };
 }
 
 /**
@@ -195,8 +160,11 @@ function convertSpotifySection(spotifySection, index, total) {
  *
  * `candidates` is an array of { title, artist } objects (at least one required).
  *
- * Returns { trackId, bpm, key, key_confidence, bpm_confidence, sections, spotifyTrack }
- * or null if Spotify is disabled or no track is found for any candidate.
+ * NOTE: /audio-features and /audio-analysis are officially deprecated in the Spotify
+ * OpenAPI spec and have been removed. This function returns only track metadata.
+ * BPM and key must be obtained via a separate source (e.g. librosa audio analysis).
+ *
+ * Returns { trackId, spotifyTrack } or null if disabled / not found.
  */
 async function getTrackInfo(candidates) {
   if (!isEnabled()) return null;
@@ -222,47 +190,18 @@ async function getTrackInfo(candidates) {
 
   if (!track?.id) return null;
 
-  const trackId = track.id;
-
-  // Fetch audio-features and audio-analysis in parallel
-  let features = null;
-  let analysis = null;
-  try {
-    [features, analysis] = await Promise.all([
-      spotifyGet(`/audio-features/${trackId}`).catch(() => null),
-      spotifyGet(`/audio-analysis/${trackId}`).catch(() => null),
-    ]);
-  } catch (err) {
-    console.warn('[spotify] audio data fetch failed:', err.message);
-  }
-
-  if (!features || features.tempo == null) {
-    console.warn(`[spotify] audio-features unavailable for trackId=${trackId} ("${track.name}" by ${(track.artists||[]).map(a=>a.name).join(', ')}) — common for live/indie tracks`);
-  }
-
-  const bpm             = features?.tempo ? Math.round(features.tempo * 100) / 100 : 0;
-  const key             = decodeSpotifyKey(features?.key ?? -1, features?.mode ?? 1);
-  // Spotify doesn't expose key/bpm confidence directly; use danceability + valence as proxy
-  const bpm_confidence  = features ? 0.85 : 0;
-  const key_confidence  = (features?.key != null && features.key !== -1) ? 0.80 : 0;
-
-  const rawSections = Array.isArray(analysis?.sections) ? analysis.sections : [];
-  const sections = rawSections.map((s, i) => convertSpotifySection(s, i, rawSections.length));
-
+  // Note: /audio-features and /audio-analysis are deprecated per the Spotify OpenAPI spec.
+  // We only use the non-deprecated /search result here.
+  // BPM and key must be obtained via another source (e.g. librosa).
   return {
-    trackId,
-    bpm,
-    key,
-    key_confidence,
-    bpm_confidence,
-    time_signature: features?.time_signature ?? 4,
-    sections,
+    trackId: track.id,
     spotifyTrack: {
-      id      : track.id,
-      name    : track.name,
-      artists : (track.artists ?? []).map(a => a.name),
-      album   : track.album?.name ?? '',
-      duration_ms: track.duration_ms ?? 0,
+      id          : track.id,
+      name        : track.name,
+      artists     : (track.artists ?? []).map(a => a.name),
+      album       : track.album?.name ?? '',
+      duration_ms : track.duration_ms ?? 0,
+      isrc        : track.external_ids?.isrc ?? null,
       external_url: track.external_urls?.spotify ?? '',
     },
   };

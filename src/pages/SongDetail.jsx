@@ -55,7 +55,7 @@ export default function SongDetail() {
       const API_BASE = import.meta.env.VITE_LOCAL_API_BASE || `${window.location.protocol}//${window.location.hostname}:3000`;
       const update = {};
 
-      // 1. Tenta Spotify primeiro (rápido: ~300ms)
+      // 1. Tenta Spotify — identifica a faixa para metadados (BPM/key via librosa)
       const title  = song.title  || '';
       const artist = song.artist || '';
       if (title) {
@@ -67,16 +67,8 @@ export default function SongDetail() {
           if (spRes.ok) {
             const spData = await spRes.json();
             if (spData?.ok) {
-              if (spData.key)  update.key  = spData.key;
-              if (spData.bpm)  update.bpm  = spData.bpm;
               update.spotify_info = {
                 trackId: spData.trackId,
-                bpm: spData.bpm,
-                key: spData.key,
-                key_confidence: spData.key_confidence,
-                bpm_confidence: spData.bpm_confidence,
-                time_signature: spData.time_signature,
-                sections_count: (spData.sections || []).length,
                 track: spData.spotifyTrack,
               };
             }
@@ -84,19 +76,17 @@ export default function SongDetail() {
         } catch (_) { /* Spotify indisponível, segue para áudio */ }
       }
 
-      // 2. Fallback: pipeline de áudio (lento, mas completo — transcript + librosa)
-      if (!update.key || !update.bpm) {
-        const resp = await fetch(`${API_BASE}/api/debug/audio-transcription/${vid}`);
-        if (!resp.ok) throw new Error('Falha ao reanalisar áudio');
-        const data = await resp.json();
-        const meta = data.meta || {};
-        const analysis = meta.audio_analysis || {};
-        const inferred = meta.inferred_structure || null;
-        update.audio_analysis = analysis;
-        if (analysis.key && !update.key) update.key = analysis.key;
-        if (analysis.bpm && !update.bpm) update.bpm = analysis.bpm;
-        if (inferred) update.original_structure = inferred;
-      }
+      // 2. Pipeline de áudio (librosa) para BPM e tonalidade
+      const resp = await fetch(`${API_BASE}/api/debug/audio-transcription/${vid}`);
+      if (!resp.ok) throw new Error('Falha ao reanalisar áudio');
+      const data = await resp.json();
+      const meta = data.meta || {};
+      const analysis = meta.audio_analysis || {};
+      const inferred = meta.inferred_structure || null;
+      update.audio_analysis = analysis;
+      if (analysis.key) update.key = analysis.key;
+      if (analysis.bpm) update.bpm = analysis.bpm;
+      if (inferred) update.original_structure = inferred;
 
       await updateMutation.mutateAsync(update);
       toast.dismiss();

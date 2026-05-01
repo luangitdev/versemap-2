@@ -1022,11 +1022,8 @@ export default function AddSong() {
       // ignora erro, segue sem título
     }
 
-    // --- Spotify: busca BPM, tonalidade e seções estruturais (fonte primária, rápida) ---
+    // --- Spotify: identifica a faixa para metadados e atribuição (BPM/tonalidade via librosa) ---
     let spotifyInfo = null;
-    let spotifyKey  = '';
-    let spotifyBpm  = 0;
-    let spotifySections = null;
     if (videoTitle) {
       try {
         const titleCandidatesForSpotify  = buildTitleCandidates(videoTitle, videoAuthor);
@@ -1054,15 +1051,6 @@ export default function AddSong() {
           const spotifyData = await spotifyRes.json();
           if (spotifyData?.ok) {
             spotifyInfo = spotifyData;
-            if (spotifyData.key && (spotifyData.key_confidence || 0) >= 0.5) {
-              spotifyKey = spotifyData.key;
-            }
-            if (spotifyData.bpm > 0 && (spotifyData.bpm_confidence || 0) >= 0.5) {
-              spotifyBpm = spotifyData.bpm;
-            }
-            if (Array.isArray(spotifyData.sections) && spotifyData.sections.length > 0) {
-              spotifySections = spotifyData.sections;
-            }
           }
         }
       } catch (e) {
@@ -1110,24 +1098,22 @@ export default function AddSong() {
     const transcriptConfidence = scoreTranscriptQuality(transcriptEntries, transcriptMeta.confidence);
     const hasUsableTranscript = transcriptConfidence >= 0.55;
 
-    // Extract audio analysis from backend if available (fallback when Spotify is unavailable)
+    // Extract audio analysis from backend if available
     const audioAnalysis = transcriptMeta?.audio_analysis || null;
-    const inferredStructureFromAudio = spotifySections || transcriptMeta?.inferred_structure || null;
+    const inferredStructureFromAudio = transcriptMeta?.inferred_structure || null;
     const videoDurationSec = Number.isFinite(transcriptMeta?.video_duration_sec)
       ? transcriptMeta.video_duration_sec
       : (spotifyInfo?.spotifyTrack?.duration_ms ? spotifyInfo.spotifyTrack.duration_ms / 1000 : 0);
 
-    // Use Spotify key/bpm as primary source; fall back to librosa audio analysis
-    let audioKey = spotifyKey || '';
-    let audioBpm = spotifyBpm || 0;
-    if (!audioKey || !audioBpm) {
-      if (audioAnalysis) {
-        if (!audioKey && audioAnalysis.key && typeof audioAnalysis.key === 'string' && (audioAnalysis.key_confidence || 0) >= 0.4) {
-          audioKey = audioAnalysis.key;
-        }
-        if (!audioBpm && audioAnalysis.bpm > 0 && (audioAnalysis.bpm_confidence || 0) >= 0.4) {
-          audioBpm = audioAnalysis.bpm;
-        }
+    // BPM and key come from librosa audio analysis (Spotify audio-features is deprecated)
+    let audioKey = '';
+    let audioBpm = 0;
+    if (audioAnalysis) {
+      if (audioAnalysis.key && typeof audioAnalysis.key === 'string' && (audioAnalysis.key_confidence || 0) >= 0.4) {
+        audioKey = audioAnalysis.key;
+      }
+      if (audioAnalysis.bpm > 0 && (audioAnalysis.bpm_confidence || 0) >= 0.4) {
+        audioBpm = audioAnalysis.bpm;
       }
     }
 
@@ -1247,10 +1233,8 @@ ESTRATEGIA_DE_FONTE: ${sourceStrategy}
 - OFFICIAL_LYRICS_MATCHED_TITLE: ${lyricsMeta?.matched_title || 'none'}
 - OFFICIAL_LYRICS_MATCHED_ARTIST: ${lyricsMeta?.matched_artist || 'none'}
 - TRANSCRIPT_PRIORITY: ${transcriptPriority}
-- SPOTIFY_KEY: ${spotifyKey || 'none'}
-- SPOTIFY_BPM: ${spotifyBpm || 'none'}
 - SPOTIFY_TRACK_ID: ${spotifyInfo?.trackId || 'none'}
-- SPOTIFY_SECTIONS_COUNT: ${spotifySections ? spotifySections.length : 0}
+- SPOTIFY_TRACK_NAME: ${spotifyInfo?.spotifyTrack?.name || 'none'}
 `;
 
     const trustedOfficialLyricsText = hasStrongOfficialLyrics ? lyricsText : '';
