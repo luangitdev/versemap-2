@@ -9,6 +9,11 @@
   </head>
   <body>
     <div id="root"></div>
+    <script>
+      // Runtime config (not bundled). Cloud operators can inject window.VERSEMAP_API_TOKEN
+      // before this script or via a reverse-proxy rewrite.
+      window.VERSEMAP_API_TOKEN = window.VERSEMAP_API_TOKEN || '';
+    </script>
     <script type="module" src="/src/main.jsx"></script>
   </body>
 </html>

@@ -4,6 +4,9 @@ WORKDIR /app
 
 RUN apk add --no-cache ffmpeg yt-dlp
 
+# Run as non-root user for security
+RUN addgroup -g 1001 -S nodejs && adduser -S nodejs -u 1001
+
 COPY package*.json ./
 RUN if [ -f package-lock.json ] || [ -f npm-shrinkwrap.json ]; then \
       npm ci --prefer-offline --no-audit --progress=false; \
@@ -12,6 +15,8 @@ RUN if [ -f package-lock.json ] || [ -f npm-shrinkwrap.json ]; then \
     fi
 
 COPY . .
+RUN chown -R nodejs:nodejs /app
+USER nodejs
 
 EXPOSE 3000
 

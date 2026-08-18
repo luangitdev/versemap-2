@@ -8,11 +8,247 @@ import { execFile } from 'child_process';
 import { promisify } from 'util';
 import { YoutubeTranscript } from 'youtube-transcript';
 import { getTrackInfo as spotifyGetTrackInfo, isEnabled as spotifyIsEnabled } from './spotifyClient.js';
+import { readCache, writeCache, updateCache } from './cache.js';
+import { createJob, getJob, completeJob, failJob, initJobQueue, updateJob, listPendingJobs } from './jobs.js';
 
 const DATA_FILE = path.resolve('./server/data.json');
 const PORT = process.env.SERVER_PORT || 3000;
 const BROWSER_UA = 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36';
 const execFileAsync = promisify(execFile);
+
+// ─── Security configuration ─────────────────────────────────────────────────
+const DEBUG_ENDPOINTS_ENABLED = process.env.DEBUG_ENDPOINTS_ENABLED === 'true';
+const REQUIRE_API_TOKEN = process.env.REQUIRE_API_TOKEN === 'true';
+const API_TOKEN = process.env.API_TOKEN || '';
+const CORS_ORIGINS = (process.env.CORS_ORIGINS || 'http://localhost:5173')
+  .split(',')
+  .map(s => s.trim())
+  .filter(Boolean);
+
+function isValidVideoId(videoId) {
+  return typeof videoId === 'string' && /^[A-Za-z0-9_-]{11}$/.test(videoId);
+}
+
+function sanitizeVideoId(videoId) {
+  if (!isValidVideoId(videoId)) return null;
+  // Prevent yt-dlp from interpreting the id as a CLI flag.
+  return videoId;
+}
+
+function requireApiToken(req, res, next) {
+  if (!REQUIRE_API_TOKEN) return next();
+  const token = req.headers['x-api-token'] || req.headers['authorization']?.replace(/^Bearer\s+/i, '');
+  if (!API_TOKEN) {
+    return res.status(500).json({ error: 'API token required but not configured on server' });
+  }
+  if (!token || token !== API_TOKEN) {
+    return res.status(401).json({ error: 'unauthorized' });
+  }
+  next();
+}
+
+// ─── Cache helpers ──────────────────────────────────────────────────────────
+async function getCachedTranscript(videoId, force = false) {
+  if (force) return null;
+  const cache = await readCache(videoId);
+  return cache?.transcript || null;
+}
+
+async function setCachedTranscript(videoId, transcript) {
+  await updateCache(videoId, (cache) => ({ ...cache, transcript, cached_at: Date.now() }));
+}
+
+async function getCachedAudioAnalysis(videoId, force = false) {
+  if (force) return null;
+  const cache = await readCache(videoId);
+  return cache?.audio_analysis || null;
+}
+
+async function setCachedAudioAnalysis(videoId, analysis) {
+  await updateCache(videoId, (cache) => ({ ...cache, audio_analysis: analysis, cached_at: Date.now() }));
+}
+
+async function getCachedLyrics(videoId, force = false) {
+  if (force) return null;
+  const cache = await readCache(videoId);
+  return cache?.lyrics || null;
+}
+
+async function setCachedLyrics(videoId, lyrics) {
+  await updateCache(videoId, (cache) => ({ ...cache, lyrics, cached_at: Date.now() }));
+}
+
+async function getCachedChords(videoId, force = false) {
+  if (force) return null;
+  const cache = await readCache(videoId);
+  return cache?.chords || null;
+}
+
+async function setCachedChords(videoId, chords) {
+  await updateCache(videoId, (cache) => ({ ...cache, chords, cached_at: Date.now() }));
+}
+
+async function getCachedStructure(videoId, force = false) {
+  if (force) return null;
+  const cache = await readCache(videoId);
+  return cache?.structure || null;
+}
+
+async function setCachedStructure(videoId, structure) {
+  await updateCache(videoId, (cache) => ({ ...cache, structure, cached_at: Date.now() }));
+}
+
+// ─── Fast-path metadata helpers ─────────────────────────────────────────────
+async function fetchYoutubeOembed(youtubeUrl) {
+  try {
+    const res = await fetch(`https://www.youtube.com/oembed?url=${encodeURIComponent(youtubeUrl)}&format=json`);
+    if (!res.ok) return null;
+    return await res.json();
+  } catch (e) {
+    return null;
+  }
+}
+
+async function fetchSpotifyForFastPath(titleCandidates, artistCandidates) {
+  if (!spotifyIsEnabled()) return null;
+  const candidates = [];
+  for (const artist of artistCandidates) {
+    for (const title of titleCandidates) {
+      if (title) candidates.push({ title, artist: artist || '' });
+    }
+  }
+  if (!candidates.length) return null;
+  try {
+    const info = await spotifyGetTrackInfo(candidates.slice(0, 3));
+    return info || null;
+  } catch (e) {
+    console.warn('[fast-path] Spotify search failed:', e.message);
+    return null;
+  }
+}
+
+async function fetchLyricsForFastPath(titleCandidates, artistCandidates, videoId, force = false) {
+  if (videoId && isValidVideoId(videoId) && !force) {
+    const cached = await getCachedLyrics(videoId);
+    if (cached) {
+      console.log('[fast-path] lyrics cache hit for', videoId);
+      return cached;
+    }
+  }
+  const pairs = [];
+  for (const artist of artistCandidates) {
+    for (const title of titleCandidates) {
+      if (title && artist) pairs.push({ artist, title });
+    }
+  }
+  for (const { artist, title } of pairs.slice(0, 6)) {
+    try {
+      const result = await fetchLyricsLetras(artist, title) || await fetchLyricsVagalume(artist, title);
+      if (result) {
+        if (videoId && isValidVideoId(videoId)) await setCachedLyrics(videoId, result);
+        return result;
+      }
+    } catch (e) {
+      // continue
+    }
+  }
+  return null;
+}
+
+async function fetchChordsForFastPath(titleCandidates, artistCandidates, videoId, force = false) {
+  if (videoId && isValidVideoId(videoId) && !force) {
+    const cached = await getCachedChords(videoId);
+    if (cached) {
+      console.log('[fast-path] chords cache hit for', videoId);
+      return cached;
+    }
+  }
+  for (const artist of artistCandidates) {
+    for (const title of titleCandidates.slice(0, 3)) {
+      if (!title || !artist) continue;
+      try {
+        const result = await fetchChordsFromCifraClub(title, artist);
+        if (result?.chords) {
+          if (videoId && isValidVideoId(videoId)) await setCachedChords(videoId, result);
+          return result;
+        }
+      } catch (e) {
+        // continue
+      }
+    }
+  }
+  return null;
+}
+
+function inferKeyFromChords(chords) {
+  if (!chords) return '';
+  const firstChord = chords.match(/\[(?:Intro|Vers|Refr|Ponte)[^\]]*\]\s*\n([A-G][#b]?m?)/i);
+  if (firstChord) return firstChord[1];
+  const anyChord = chords.match(/^([A-G][#b]?m?)/m);
+  return anyChord ? anyChord[1] : '';
+}
+
+function distributeDurationOverSections(sectionCount, totalDurationMs) {
+  if (!sectionCount || totalDurationMs <= 0) return [];
+  const sectionMs = Math.max(12000, Math.round(totalDurationMs / sectionCount));
+  return Array.from({ length: sectionCount }, (_, i) => {
+    const start = i * sectionMs;
+    const end = i === sectionCount - 1 ? totalDurationMs : Math.min(totalDurationMs, (i + 1) * sectionMs);
+    return { start, end };
+  });
+}
+
+async function buildFastPathStructure({ lyricsText, videoDurationMs, songTitle, artist }) {
+  // Prefer LLM-labeled structure from official lyrics.
+  const llmSections = await inferSectionsWithLLM({
+    entries: [],
+    lyricsText,
+    songTitle,
+    artist,
+    totalDurationMs: videoDurationMs,
+  });
+
+  let sections = Array.isArray(llmSections) && llmSections.length ? llmSections : [];
+  if (!sections.length && lyricsText) {
+    // Last resort: split stanzas and label generically.
+    const stanzas = String(lyricsText)
+      .split(/\n\s*\n+/)
+      .map(s => s.trim())
+      .filter(Boolean);
+    const timings = distributeDurationOverSections(stanzas.length, videoDurationMs || stanzas.length * 30000);
+    sections = stanzas.map((stanza, i) => ({
+      section: `Parte ${i + 1}`,
+      start_time: timings[i] ? msToTime(timings[i].start) : '',
+      end_time: timings[i] ? msToTime(timings[i].end) : '',
+      lyrics: stanza,
+      notes: 'Estrutura derivada da letra oficial; rótulos genéricos.',
+    }));
+  }
+  if (!sections.length) {
+    sections = [{
+      section: 'Verso 1',
+      start_time: '0:00',
+      end_time: videoDurationMs ? msToTime(videoDurationMs) : '0:30',
+      lyrics: lyricsText || '',
+      notes: 'Estrutura mínima gerada automaticamente.',
+    }];
+  }
+
+  // Assign proportional timings if missing.
+  const totalMs = videoDurationMs || sections.length * 30000;
+  const sectionMs = Math.max(12000, Math.round(totalMs / sections.length));
+  return sections.map((sec, i) => {
+    const start = i * sectionMs;
+    const end = i === sections.length - 1 ? totalMs : Math.min(totalMs, (i + 1) * sectionMs);
+    return {
+      section: String(sec.section || `Parte ${i + 1}`),
+      start_time: String(sec.start_time || msToTime(start)),
+      end_time: String(sec.end_time || msToTime(end)),
+      lyrics: typeof sec.lyrics === 'string' ? sec.lyrics : '',
+      notes: String(sec.notes || ''),
+    };
+  });
+}
 
 function normalizeText(value) {
   return String(value || '')
@@ -148,7 +384,20 @@ async function loadData() {
 
 async function saveData(data) {
   await fs.mkdir(path.dirname(DATA_FILE), { recursive: true });
-  await fs.writeFile(DATA_FILE, JSON.stringify(data, null, 2), 'utf8');
+  const tmpFile = `${DATA_FILE}.tmp.${Date.now()}.${Math.random().toString(36).slice(2)}`;
+  try {
+    await fs.writeFile(tmpFile, JSON.stringify(data, null, 2), 'utf8');
+    // Keep one rotating backup before replacing the current file.
+    try {
+      await fs.copyFile(DATA_FILE, `${DATA_FILE}.bak`);
+    } catch (_) {
+      // backup creation is best-effort (file may not exist yet)
+    }
+    await fs.rename(tmpFile, DATA_FILE);
+  } catch (e) {
+    try { await fs.unlink(tmpFile); } catch (_) {}
+    throw e;
+  }
 }
 
 function getAudioTranscriptionConfig() {
@@ -311,34 +560,28 @@ async function analyzeAudioForKeyBpm(audioPath) {
   const enabled = process.env.AUDIO_ANALYSIS_ENABLED !== 'false';
   if (!enabled) return null;
   try {
-    // Try uploading the local file when available (more reliable),
-    // otherwise fall back to sending the path as JSON.
-    let res;
-    try {
-      const buffer = await fs.readFile(audioPath);
-      const form = new FormData();
-      form.append('file', new Blob([buffer]), path.basename(audioPath));
-      res = await fetch(url, { method: 'POST', body: form });
-    } catch (uploadErr) {
-      // File not accessible or upload failed — try JSON path fallback.
-      res = await fetch(url, {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ path: audioPath }),
-      });
-    }
-
+    // Only multipart upload is accepted by the analyzer (JSON { path } is disabled for security).
+    const buffer = await fs.readFile(audioPath);
+    const form = new FormData();
+    form.append('file', new Blob([buffer]), path.basename(audioPath));
+    const res = await fetch(url, { method: 'POST', body: form });
     if (!res || !res.ok) return null;
-    const data = await res.json().catch(() => null);
-    return data;
+    return await res.json().catch(() => null);
   } catch (err) {
     return null;
   }
 }
 
-async function fetchAndAnalyzeVideo(videoId) {
+async function fetchAndAnalyzeVideo(videoId, { useCache = true } = {}) {
   const enabled = process.env.AUDIO_ANALYSIS_ENABLED !== 'false';
   if (!enabled) return null;
+  if (useCache) {
+    const cached = await getCachedAudioAnalysis(videoId);
+    if (cached) {
+      console.log('[audio-analysis] cache hit for', videoId);
+      return cached;
+    }
+  }
   const workDir = await fs.mkdtemp(path.join(os.tmpdir(), `versemap-analyze-${videoId}-`));
   try {
     const downloadedAudioPath = await downloadYoutubeAudio(videoId, workDir);
@@ -354,7 +597,9 @@ async function fetchAndAnalyzeVideo(videoId) {
         inferred = { sections, transcript_meta: normalized.meta };
       }
     } catch (e) {}
-    return { analysis, inferred };
+    const result = { analysis, inferred };
+    await setCachedAudioAnalysis(videoId, result);
+    return result;
   } finally {
     await fs.rm(workDir, { recursive: true, force: true }).catch(() => {});
   }
@@ -557,7 +802,272 @@ function inferSectionsFromTranscriptEntries(entries) {
   });
 }
 
-async function fetchTranscriptFromAudio(videoId) {
+// ─── LLM direct call (server-side) ──────────────────────────────────────────
+// Supports both:
+//   • Gemini API (GEMINI_API_URL set with {MODEL} placeholder, key via ?key=)
+//   • OpenAI-compatible API (GEMINI_API_URL empty → falls back to
+//     https://api.openai.com/v1/chat/completions with GEMINI_API_KEY as Bearer)
+async function callGeminiDirect(prompt, { temperature = 0.1, model } = {}) {
+  const baseUrl = process.env.GEMINI_API_URL;
+  const apiKey = process.env.GEMINI_API_KEY;
+  const resolvedModel = model || process.env.GEMINI_MODEL || 'gpt-4o-mini';
+
+  // ── OpenAI-compatible path (no Gemini URL configured) ────────────────────
+  if (!baseUrl) {
+    if (!apiKey) throw new Error('No LLM API key configured (GEMINI_API_KEY)');
+    const openaiUrl = 'https://api.openai.com/v1/chat/completions';
+    const openaiModel = resolvedModel.startsWith('gemini') ? 'gpt-4o-mini' : resolvedModel;
+    const resp = await fetch(openaiUrl, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', 'Authorization': `Bearer ${apiKey}` },
+      body: JSON.stringify({
+        model: openaiModel,
+        temperature,
+        messages: [{ role: 'user', content: prompt }],
+      }),
+    });
+    if (!resp.ok) {
+      const errText = await resp.text().catch(() => '');
+      throw new Error(`OpenAI HTTP ${resp.status}: ${errText.slice(0, 200)}`);
+    }
+    const data = await resp.json();
+    return data?.choices?.[0]?.message?.content || '';
+  }
+
+  // ── Gemini API path ───────────────────────────────────────────────────────
+  const url = baseUrl.replace('{MODEL}', resolvedModel) +
+    (apiKey ? `?key=${apiKey}` : '');
+  const bearer = process.env.GEMINI_BEARER_TOKEN;
+  const headers = { 'Content-Type': 'application/json' };
+  if (bearer) headers['Authorization'] = `Bearer ${bearer}`;
+  const body = { contents: [{ parts: [{ text: prompt }] }], generationConfig: { temperature } };
+  const resp = await fetch(url, { method: 'POST', headers, body: JSON.stringify(body) });
+  if (!resp.ok) {
+    const errText = await resp.text().catch(() => '');
+    throw new Error(`Gemini HTTP ${resp.status}: ${errText.slice(0, 200)}`);
+  }
+  const data = await resp.json();
+  return data?.candidates?.[0]?.content?.parts?.[0]?.text || '';
+}
+
+// ─── Validate and correct LLM sections against official lyrics ────────────────
+// Given LLM-identified sections and official lyrics, ensure each section's lyrics
+// are EXACTLY from the official source. No alterations allowed.
+function validateSectionsAgainstOfficialLyrics(sections, officialLyrics) {
+  if (!sections || !officialLyrics) return sections;
+  
+  return sections.map((sec, idx) => {
+    if (!sec.lyrics || sec.lyrics.trim().length === 0) {
+      // Keep empty lyrics (interlúdio, ministração without lyrics)
+      return sec;
+    }
+    
+    const secLyricsNorm = normalizeTextForCompare(sec.lyrics);
+    const officialNorm = normalizeTextForCompare(officialLyrics);
+    
+    // Try to find the section's first line in the official lyrics
+    const firstLine = sec.lyrics.split('\n')[0];
+    const firstLineNorm = normalizeTextForCompare(firstLine);
+    
+    if (firstLineNorm && firstLineNorm.length > 5) {
+      // Find in official (normalized) lyrics
+      const idxFound = officialNorm.indexOf(firstLineNorm);
+      if (idxFound !== -1) {
+        // Found it! Now extract from the ORIGINAL text
+        // We need to find which line in officialLyrics contains this first line
+        const officialLines = officialLyrics.split('\n');
+        let charCount = 0;
+        let targetLineIdx = 0;
+        
+        for (let i = 0; i < officialLines.length; i++) {
+          const lineNorm = normalizeTextForCompare(officialLines[i]);
+          if (lineNorm.includes(firstLineNorm)) {
+            targetLineIdx = i;
+            break;
+          }
+          charCount += officialLines[i].length + 1; // +1 for newline
+        }
+        
+        // Now extract from targetLineIdx forward, collecting lines until we hit an empty line or reasonable endpoint
+        const extractedLines = [];
+        let currentLength = 0;
+        const targetLength = sec.lyrics.length;
+        
+        for (let i = targetLineIdx; i < officialLines.length && currentLength < targetLength * 1.5; i++) {
+          const line = officialLines[i];
+          extractedLines.push(line);
+          currentLength += line.length;
+          
+          // Stop at empty line (paragraph break) or if we've gotten enough content
+          if (line.trim().length === 0 && extractedLines.length > 1) break;
+        }
+        
+        const extracted = extractedLines.join('\n').trim();
+        if (extracted.length > 10) {
+          return {
+            ...sec,
+            lyrics: extracted,
+          };
+        }
+      }
+    }
+    
+    // Fallback: Try with just the first few words
+    const keywordMatch = firstLineNorm.split(/\s+/).slice(0, 4).join(' ');
+    if (keywordMatch.length > 5) {
+      const kwIdx = officialNorm.indexOf(keywordMatch);
+      if (kwIdx !== -1) {
+        const officialLines = officialLyrics.split('\n');
+        let charCountKw = 0;
+        let targetLineIdxKw = 0;
+        
+        for (let i = 0; i < officialLines.length; i++) {
+          const lineNorm = normalizeTextForCompare(officialLines[i]);
+          if (lineNorm.includes(keywordMatch)) {
+            targetLineIdxKw = i;
+            break;
+          }
+        }
+        
+        const extractedLines = [];
+        let currentLength = 0;
+        
+        for (let i = targetLineIdxKw; i < officialLines.length && currentLength < sec.lyrics.length * 2; i++) {
+          const line = officialLines[i];
+          extractedLines.push(line);
+          currentLength += line.length;
+          
+          if (line.trim().length === 0 && extractedLines.length > 1) break;
+        }
+        
+        const extracted = extractedLines.join('\n').trim();
+        if (extracted.length > 10) {
+          return {
+            ...sec,
+            lyrics: extracted,
+          };
+        }
+      }
+    }
+    
+    // If no match found, return empty lyrics (better than wrong lyrics)
+    console.warn(`[validateSectionsAgainstOfficialLyrics] Could not match section "${sec.section}"`);
+    return {
+      ...sec,
+      lyrics: '', // Force empty rather than altered text
+    };
+  });
+}
+
+// ─── LLM-powered section inference ──────────────────────────────────────────
+// Given transcript entries (with timestamps) + optional lyrics text,
+// asks Gemini to identify song sections with timestamps.
+// Returns array of { section, start_time, end_time, lyrics, notes } or null on failure.
+async function inferSectionsWithLLM({ entries, lyricsText, songTitle, artist, totalDurationMs }) {
+  if (!entries || entries.length === 0) return null;
+  // Require at least an API key (supports both Gemini and OpenAI paths in callGeminiDirect)
+  if (!process.env.GEMINI_API_URL && !process.env.GEMINI_API_KEY) return null;
+
+  // Build a compact transcript representation: "MM:SS text"
+  const transcriptLines = entries
+    .filter(e => e.text && e.text.trim().length > 0)
+    .map(e => {
+      const sec = Math.round((e.offset_ms || e.offset || 0) / 1000);
+      const m = Math.floor(sec / 60);
+      const s = sec % 60;
+      return `${m}:${String(s).padStart(2, '0')} ${e.text.trim()}`;
+    })
+    .join('\n');
+
+  const totalMin = totalDurationMs
+    ? `${Math.floor(totalDurationMs / 60000)}:${String(Math.floor((totalDurationMs % 60000) / 1000)).padStart(2, '0')}`
+    : '';
+
+  const lyricsBlock = lyricsText && lyricsText.trim().length > 40
+    ? `\n\n## Letra da música (referência)\n${lyricsText.trim().slice(0, 4000)}`
+    : '';
+
+  const prompt = `Você é um musicólogo especializado em músicas gospel/cristãs brasileiras.
+Sua tarefa: analisar a LETRA OFICIAL abaixo e identificar as SEÇÕES da música.
+
+## Informações
+- Música: ${songTitle || 'desconhecida'}
+- Artista: ${artist || 'desconhecido'}
+
+## LETRA OFICIAL (use como fonte de verdade)
+${lyricsBlock.replace('## Letra da música (referência)\n', '').trim()}
+
+## IMPORTANTE
+1. Use a LETRA OFICIAL como FONTE ÚNICA - NÃO RECRIE ou ALUCINNE letras
+2. Identifique APENAS o TIPO DE SEÇÃO (Verso, Refrão, Ponte, etc)
+3. Copie EXATAMENTE a letra do bloco acima
+4. NÃO precisa de timestamps precisos - deixe vazios
+
+## Mapeamento de Seções
+- Verso 1/2/3: partes narrativas/descritivas
+- Pré-Refrão: transição antes do refrão  
+- Refrão: parte que se repete (convidado a cantar/lembrete principal)
+- Ponte: seção única, diferente do verso e refrão
+- Interlúdio: pausa instrumental (sem letras)
+- Ministração falada: fala/prédica/exortação
+- Encerramento: desfecho da música
+
+## Saída (JSON)
+Responda APENAS com JSON válido (sem markdown, sem explicação):
+[
+  {
+    "section": "Verso 1",
+    "start_time": "",
+    "end_time": "",
+    "lyrics": "COPIE EXATAMENTE DA LETRA OFICIAL ACIMA",
+    "notes": ""
+  },
+  {
+    "section": "Refrão",
+    "start_time": "",
+    "end_time": "",
+    "lyrics": "COPIE EXATAMENTE DA LETRA OFICIAL ACIMA",
+    "notes": ""
+  }
+]`;
+
+  try {
+    const raw = await callGeminiDirect(prompt, { temperature: 0.1 });
+    // Strip possible markdown fences
+    const cleaned = raw.replace(/^```(?:json)?\s*/i, '').replace(/\s*```\s*$/i, '').trim();
+    const parsed = JSON.parse(cleaned);
+    if (!Array.isArray(parsed) || parsed.length === 0) return null;
+    // Validate shape and clean up lyrics formatting
+    let sections = parsed.map(s => {
+      // Normalize lyrics: replace ", " with "\n" and ensure proper line breaks
+      let lyrics = String(s.lyrics || '');
+      // If lyrics contain commas followed by capitals (likely sentence/phrase boundaries), split them
+      if (lyrics && /,[A-Z]/.test(lyrics)) {
+        lyrics = lyrics.replace(/,\s*(?=[A-Z])/g, '\n');
+      }
+      return {
+        section: String(s.section || 'Seção'),
+        start_time: String(s.start_time || ''),
+        end_time: String(s.end_time || ''),
+        lyrics,
+        notes: String(s.notes || ''),
+      };
+    });
+    
+    // CRITICAL: Validate that ALL lyrics come EXACTLY from the official source
+    // This prevents LLM from altering or hallucinating lyrics
+    if (lyricsText) {
+      sections = validateSectionsAgainstOfficialLyrics(sections, lyricsText);
+    }
+
+    return sections;
+  } catch (e) {
+    console.warn('[inferSectionsWithLLM] failed:', e.message);
+    return null;
+  }
+}
+
+async function fetchTranscriptFromAudio(videoId, { songTitle, artist } = {}) {
   const config = getAudioTranscriptionConfig();
   if (!config.enabled) {
     throw new Error('Audio transcription fallback is disabled or missing API key.');
@@ -568,31 +1078,175 @@ async function fetchTranscriptFromAudio(videoId) {
     const downloadedAudioPath = await downloadYoutubeAudio(videoId, workDir);
     const normalizedAudioPath = path.join(workDir, `${videoId}.wav`);
     await normalizeAudioForTranscription(downloadedAudioPath, normalizedAudioPath);
-      const normalized = await transcribeAudioFile(normalizedAudioPath);
-      const analysis = await analyzeAudioForKeyBpm(normalizedAudioPath).catch(() => null);
-      const meta = {
-        ...normalized.meta,
-        downloaded_audio: true,
-        fallback_strategy: 'youtube_audio_stt',
-      };
-      if (analysis && (analysis.key || analysis.bpm)) {
-        meta.audio_analysis = analysis;
-      }
-      // infer sections from the audio-derived transcript entries
-      try {
-        const inferredSections = inferSectionsFromTranscriptEntries(normalized.entries || []);
-        if (inferredSections && inferredSections.length) {
-          meta.inferred_structure = inferredSections;
-          meta.inferred_structure_source = 'audio';
+    const normalized = await transcribeAudioFile(normalizedAudioPath);
+
+    // Use audio analysis (Essentia) for key/BPM detection
+    const analysis = await analyzeAudioForKeyBpm(normalizedAudioPath).catch(() => null);
+
+    const meta = {
+      ...normalized.meta,
+      downloaded_audio: true,
+      fallback_strategy: 'youtube_audio_stt',
+    };
+
+    if (analysis && (analysis.key || analysis.bpm)) {
+      meta.audio_analysis = analysis;
+      meta.key_source = 'essentia_audio';
+    }
+
+    // ── Try LLM section inference first ──────────────────────────────────────
+    let inferredSections = null;
+    let structureSource = 'heuristic';
+    try {
+      // 1. Fetch lyrics for better context (non-fatal if unavailable)
+      let lyricsText = '';
+      if (songTitle) {
+        try {
+          // Try with original title first
+          let lyricsResult = await fetchLyricsLetras(artist || '', songTitle).catch(() => null)
+            || await fetchLyricsVagalume(artist || '', songTitle).catch(() => null);
+
+          // If not found, try removing text in parentheses (e.g., "(Live Session)", "(Acústico)")
+          if (!lyricsResult && /\([^)]+\)/.test(songTitle)) {
+            const titleCleaned = songTitle.replace(/\s*\([^)]+\)\s*/g, '').trim();
+            lyricsResult = await fetchLyricsLetras(artist || '', titleCleaned).catch(() => null)
+              || await fetchLyricsVagalume(artist || '', titleCleaned).catch(() => null);
+          }
+
+          if (lyricsResult?.lyrics) {
+            lyricsText = lyricsResult.lyrics;
+          }
+        } catch (e) {
+          // Silently fail, fallback to heuristic
         }
-      } catch (e) {}
-      return {
-        entries: normalized.entries,
-        meta,
-      };
+      }
+
+      // 2. Ask LLM to identify sections (without timestamps) from official lyrics
+      const llmSections = await inferSectionsWithLLM({
+        entries: normalized.entries || [],
+        lyricsText,
+        songTitle,
+        artist,
+        totalDurationMs: null,
+      });
+
+      if (llmSections && llmSections.length > 0) {
+        inferredSections = llmSections;
+        structureSource = lyricsText ? 'llm+lyrics' : 'llm+transcript';
+      }
+    } catch (e) {
+      console.warn('[fetchTranscriptFromAudio] LLM section inference failed:', e.message);
+    }
+
+    // 3. Heuristic fallback if LLM didn't produce sections
+    if (!inferredSections) {
+      inferredSections = inferSectionsFromTranscriptEntries(normalized.entries || []);
+    }
+
+    if (inferredSections && inferredSections.length) {
+      meta.inferred_structure = inferredSections;
+      meta.inferred_structure_source = structureSource;
+    }
+
+    return {
+      entries: normalized.entries,
+      meta,
+    };
   } finally {
     await fs.rm(workDir, { recursive: true, force: true }).catch(() => {});
   }
+}
+
+// ─── Async audio enrichment job processor ───────────────────────────────────
+async function runAudioEnrichment(job, onProgress) {
+  const { videoId, songId, songTitle, artist, originalStructure } = job.payload;
+  if (!isValidVideoId(videoId)) throw new Error('invalid videoId');
+
+  onProgress('downloading', 10);
+
+  // Reuse cache when available
+  let cachedAnalysis = await getCachedAudioAnalysis(videoId);
+  let cachedTranscript = await getCachedTranscript(videoId);
+
+  let entries = cachedTranscript?.entries || [];
+  let analysis = cachedAnalysis?.analysis || null;
+  let inferredStructure = cachedAnalysis?.inferred?.sections || null;
+
+  if (!cachedAnalysis || !cachedTranscript) {
+    const config = getAudioTranscriptionConfig();
+    if (!config.enabled) throw new Error('audio transcription is not configured');
+
+    const workDir = await fs.mkdtemp(path.join(os.tmpdir(), `versemap-enrich-${videoId}-`));
+    try {
+      const downloadedAudioPath = await downloadYoutubeAudio(videoId, workDir);
+      onProgress('normalizing_audio', 25);
+      const normalizedAudioPath = path.join(workDir, `${videoId}.wav`);
+      await normalizeAudioForTranscription(downloadedAudioPath, normalizedAudioPath);
+
+      onProgress('transcribing', 40);
+      if (!entries.length) {
+        const normalized = await transcribeAudioFile(normalizedAudioPath);
+        entries = normalized.entries || [];
+        await setCachedTranscript(videoId, normalized);
+      }
+
+      onProgress('analyzing', 70);
+      if (!analysis) {
+        analysis = await analyzeAudioForKeyBpm(normalizedAudioPath).catch(() => null);
+      }
+
+      if (!inferredStructure && entries.length) {
+        inferredStructure = inferSectionsFromTranscriptEntries(entries);
+      }
+
+      const result = { analysis, inferred: inferredStructure ? { sections: inferredStructure } : null };
+      await setCachedAudioAnalysis(videoId, result);
+      cachedAnalysis = result;
+    } finally {
+      await fs.rm(workDir, { recursive: true, force: true }).catch(() => {});
+    }
+  }
+
+  onProgress('aligning', 85);
+
+  // Align real timestamps to the existing structure when possible.
+  let alignedStructure = originalStructure;
+  if (Array.isArray(originalStructure) && originalStructure.length && Array.isArray(inferredStructure) && inferredStructure.length) {
+    const transcriptText = entries.map(e => e.text).join(' ');
+    const transcriptSignatures = inferredStructure.map(s => normalizeTextForCompare(s.lyrics || ''));
+
+    alignedStructure = originalStructure.map((sec) => {
+      const secSignature = normalizeTextForCompare(sec.lyrics || '');
+      let bestMatch = null;
+      let bestScore = 0;
+      inferredStructure.forEach((audioSec, idx) => {
+        const audioSignature = transcriptSignatures[idx];
+        if (!audioSignature || !secSignature) return;
+        const shorter = Math.min(secSignature.length, audioSignature.length);
+        const longer = Math.max(secSignature.length, audioSignature.length);
+        const common = [...secSignature].filter((c, i) => audioSignature[i] === c).length;
+        const score = longer > 0 ? common / longer : 0;
+        if (score > bestScore) {
+          bestScore = score;
+          bestMatch = audioSec;
+        }
+      });
+      if (bestMatch && bestScore > 0.3) {
+        return { ...sec, start_time: bestMatch.start_time, end_time: bestMatch.end_time };
+      }
+      return sec;
+    });
+  }
+
+  onProgress('complete', 100);
+
+  job.result = {
+    videoId,
+    audio_analysis: analysis,
+    inferred_structure: inferredStructure,
+    aligned_structure: alignedStructure,
+    transcript: { entries },
+  };
 }
 
 async function fetchLyricsLetras(artist, title) {
@@ -712,8 +1366,60 @@ function classifyTranscriptError(err) {
 }
 
 const app = express();
-app.use(cors());
-app.use(express.json());
+
+// CORS: allowlist instead of open cors()
+app.use(cors({
+  origin(origin, callback) {
+    if (!origin) return callback(null, true);
+    if (CORS_ORIGINS.includes(origin)) return callback(null, true);
+    callback(new Error('Not allowed by CORS'));
+  },
+  credentials: true,
+}));
+
+// Hardening headers (helmet-lite, no extra dependency)
+app.use((req, res, next) => {
+  res.setHeader('X-Content-Type-Options', 'nosniff');
+  res.setHeader('X-Frame-Options', 'DENY');
+  res.setHeader('X-XSS-Protection', '1; mode=block');
+  res.setHeader('Referrer-Policy', 'strict-origin-when-cross-origin');
+  res.setHeader('Permissions-Policy', 'geolocation=(), microphone=(), camera=()');
+  next();
+});
+
+app.use(express.json({ limit: '256kb' }));
+
+// In-memory rate limiter (simple but effective for a single instance)
+const RATE_LIMITS = new Map();
+const RATE_LIMIT_WINDOW_MS = 60_000;
+const RATE_LIMIT_MAX = 20; // default per window
+const EXPENSIVE_RATE_LIMIT_MAX = 5;
+
+function rateLimit({ max = RATE_LIMIT_MAX } = {}) {
+  return (req, res, next) => {
+    const key = `${req.ip}:${req.method}:${req.path}`;
+    const now = Date.now();
+    const record = RATE_LIMITS.get(key) || { count: 0, resetAt: now + RATE_LIMIT_WINDOW_MS };
+    if (now > record.resetAt) {
+      record.count = 0;
+      record.resetAt = now + RATE_LIMIT_WINDOW_MS;
+    }
+    record.count += 1;
+    RATE_LIMITS.set(key, record);
+    res.setHeader('X-RateLimit-Limit', max);
+    res.setHeader('X-RateLimit-Remaining', Math.max(0, max - record.count));
+    if (record.count > max) {
+      return res.status(429).json({ error: 'too many requests', retry_after_ms: record.resetAt - now });
+    }
+    next();
+  };
+}
+
+// Apply stricter rate limits to expensive endpoints
+app.use('/api/transcript', rateLimit({ max: EXPENSIVE_RATE_LIMIT_MAX }));
+app.use('/api/jobs', rateLimit({ max: EXPENSIVE_RATE_LIMIT_MAX }));
+app.use('/api/llm/invoke', rateLimit({ max: EXPENSIVE_RATE_LIMIT_MAX }));
+app.use('/api/songs/analyze', rateLimit({ max: EXPENSIVE_RATE_LIMIT_MAX }));
 
 app.get('/api/apps/public/prod/public-settings/by-id/:appId', async (req, res) => {
   res.json({ id: req.params.appId, name: 'Local Demo App', public: true });
@@ -728,7 +1434,7 @@ app.get('/api/apps/:appId/entities/Song', async (req, res) => {
   res.json(data.songs);
 });
 
-app.post('/api/apps/:appId/entities/Song', async (req, res) => {
+app.post('/api/apps/:appId/entities/Song', requireApiToken, async (req, res) => {
   const data = await loadData();
   const song = { id: randomUUID(), ...req.body };
   data.songs.unshift(song);
@@ -736,7 +1442,7 @@ app.post('/api/apps/:appId/entities/Song', async (req, res) => {
   res.json(song);
 });
 
-app.put('/api/apps/:appId/entities/Song/:id', async (req, res) => {
+app.put('/api/apps/:appId/entities/Song/:id', requireApiToken, async (req, res) => {
   const data = await loadData();
   const idx = data.songs.findIndex(s => s.id === req.params.id);
   if (idx === -1) return res.status(404).json({ error: 'not found' });
@@ -745,7 +1451,7 @@ app.put('/api/apps/:appId/entities/Song/:id', async (req, res) => {
   res.json(data.songs[idx]);
 });
 
-app.delete('/api/apps/:appId/entities/Song/:id', async (req, res) => {
+app.delete('/api/apps/:appId/entities/Song/:id', requireApiToken, async (req, res) => {
   const data = await loadData();
   data.songs = data.songs.filter(s => s.id !== req.params.id);
   await saveData(data);
@@ -757,7 +1463,78 @@ app.get('/api/apps/:appId/entities/Setlist', async (req, res) => {
   res.json(data.setlists);
 });
 
-app.post('/api/apps/:appId/entities/Setlist', async (req, res) => {
+// ─── Fetch chords from Cifra Club ───────────────────────────────────────────
+async function fetchChordsFromCifraClub(title, artist) {
+  if (!title || !artist) return null;
+  const slugify = (s) => normalizeText(String(s)).replace(/\s+/g, '-').replace(/[^a-z0-9\-]/g, '');
+  const url = `https://www.cifraclub.com.br/${slugify(artist)}/${slugify(title)}/`;
+  try {
+    const resp = await fetch(url, { headers: { 'User-Agent': BROWSER_UA } });
+    if (!resp.ok) return null;
+    const html = await resp.text();
+
+    // Extract key from the page if available (e.g. <span id="cifra_tom">D</span> or similar)
+    let key = null;
+    const keyMatch = html.match(/id=["']cifra_tom["'][^>]*>([A-G][#b]?m?)/i)
+      || html.match(/class=["'][^"']*cifra_tom[^"']*["'][^>]*>([A-G][#b]?m?)/i)
+      || html.match(/Tom[^A-G]*([A-G][#b]?m?)/i);
+    if (keyMatch) key = keyMatch[1];
+
+    // Try to extract from <pre> blocks that commonly contain the cifra
+    let m = html.match(/<pre[^>]*>([\s\S]*?)<\/pre>/i);
+    if (m && m[1] && m[1].trim().length > 10) {
+      // Replace <br> with newlines and strip remaining tags
+      let inner = m[1].replace(/<br\s*\/?>/gi, '\n').replace(/<[^>]+>/g, '');
+      return { chords: inner.trim(), key };
+    }
+
+    // Fallback: search for elements that may contain chord text and convert
+    m = html.match(/class=["'][^"']*(cifra|chords|song-text)[^"']*["'][^>]*>([\s\S]*?)<\//i);
+    if (m && m[2] && m[2].trim().length > 10) {
+      let inner = m[2].replace(/<br\s*\/?>/gi, '\n').replace(/<[^>]+>/g, '');
+      return { chords: inner.trim(), key };
+    }
+
+    return null;
+  } catch (e) {
+    return null;
+  }
+}
+
+app.post('/api/fetch/chords', requireApiToken, async (req, res) => {
+  const { title, artist, id, video_id: videoId, force } = req.body || {};
+  if (!title || !artist) return res.status(400).json({ error: 'missing_title_or_artist' });
+  try {
+    if (videoId && isValidVideoId(videoId) && !force) {
+      const cached = await getCachedChords(videoId);
+      if (cached) {
+        console.log('[chords] cache hit for', videoId);
+        return res.json({ ok: true, chords: cached });
+      }
+    }
+    const chordResult = await fetchChordsFromCifraClub(title, artist);
+    if (!chordResult) return res.status(404).json({ error: 'not_found' });
+    const { chords, key } = chordResult;
+
+    if (videoId && isValidVideoId(videoId)) await setCachedChords(videoId, chordResult);
+
+    if (id) {
+      const data = await loadData();
+      const idx = data.songs.findIndex(s => s.id === id);
+      if (idx !== -1) {
+        data.songs[idx].chords = chords;
+        if (key) data.songs[idx].key = key;
+        await saveData(data);
+        return res.json({ ok: true, updated: true, chords, key });
+      }
+    }
+    return res.json({ ok: true, chords, key });
+  } catch (err) {
+    return res.status(500).json({ error: err.message });
+  }
+});
+
+app.post('/api/apps/:appId/entities/Setlist', requireApiToken, async (req, res) => {
   const data = await loadData();
   const item = { id: randomUUID(), ...req.body };
   data.setlists.unshift(item);
@@ -765,7 +1542,7 @@ app.post('/api/apps/:appId/entities/Setlist', async (req, res) => {
   res.json(item);
 });
 
-app.put('/api/apps/:appId/entities/Setlist/:id', async (req, res) => {
+app.put('/api/apps/:appId/entities/Setlist/:id', requireApiToken, async (req, res) => {
   const data = await loadData();
   const idx = data.setlists.findIndex(s => s.id === req.params.id);
   if (idx === -1) return res.status(404).json({ error: 'not found' });
@@ -774,7 +1551,7 @@ app.put('/api/apps/:appId/entities/Setlist/:id', async (req, res) => {
   res.json(data.setlists[idx]);
 });
 
-app.delete('/api/apps/:appId/entities/Setlist/:id', async (req, res) => {
+app.delete('/api/apps/:appId/entities/Setlist/:id', requireApiToken, async (req, res) => {
   const data = await loadData();
   data.setlists = data.setlists.filter(s => s.id !== req.params.id);
   await saveData(data);
@@ -783,13 +1560,27 @@ app.delete('/api/apps/:appId/entities/Setlist/:id', async (req, res) => {
 
 // Lyrics endpoint (letras.mus.br → vagalume fallback)
 app.get('/api/lyrics', async (req, res) => {
-  const { artist, title } = req.query;
+  const { artist, title, video_id: videoId } = req.query;
   if (!artist || !title) return res.status(400).json({ error: 'artist and title required' });
+  const force = req.query.force === 'true';
   try {
+    if (videoId && isValidVideoId(videoId) && !force) {
+      const cached = await getCachedLyrics(videoId);
+      if (cached) {
+        console.log('[lyrics] cache hit for', videoId);
+        return res.json(cached);
+      }
+    }
     const lyricsLetras = await fetchLyricsLetras(artist, title);
-    if (lyricsLetras) return res.json(lyricsLetras);
+    if (lyricsLetras) {
+      if (videoId && isValidVideoId(videoId)) await setCachedLyrics(videoId, lyricsLetras);
+      return res.json(lyricsLetras);
+    }
     const lyricsVagalume = await fetchLyricsVagalume(artist, title);
-    if (lyricsVagalume) return res.json(lyricsVagalume);
+    if (lyricsVagalume) {
+      if (videoId && isValidVideoId(videoId)) await setCachedLyrics(videoId, lyricsVagalume);
+      return res.json(lyricsVagalume);
+    }
     return res.status(404).json({
       error: 'lyrics not found',
       requested_artist: artist,
@@ -803,13 +1594,23 @@ app.get('/api/lyrics', async (req, res) => {
 // Transcript endpoint
 app.get('/api/transcript/:videoId', async (req, res) => {
   const { videoId } = req.params;
+  const safeVideoId = sanitizeVideoId(videoId);
+  if (!safeVideoId) return res.status(400).json({ error: 'invalid videoId' });
   const supadataKey = process.env.SUPADATA_API_KEY;
   const transcriptErrors = [];
+  const force = req.query.force === 'true';
+
+  // Cache hit: avoid repeating expensive external calls.
+  const cached = await getCachedTranscript(safeVideoId, force);
+  if (cached) {
+    console.log('[transcript] cache hit for', safeVideoId);
+    return res.json(cached);
+  }
 
   // Start audio-based analysis in background (non-blocking) to avoid delaying transcript fetch.
   let audioPromise = null;
   try {
-    audioPromise = fetchAndAnalyzeVideo(videoId).catch((err) => {
+    audioPromise = fetchAndAnalyzeVideo(safeVideoId, { useCache: !force }).catch((err) => {
       console.error('[transcript] fetchAndAnalyzeVideo failed:', err?.message || err);
       return null;
     });
@@ -820,7 +1621,7 @@ app.get('/api/transcript/:videoId', async (req, res) => {
 
   // Try to get real video duration for better structure timing estimation
   try {
-    videoDurationSec = await getVideoDurationSeconds(videoId);
+    videoDurationSec = await getVideoDurationSeconds(safeVideoId);
   } catch {
     videoDurationSec = 0;
   }
@@ -828,7 +1629,7 @@ app.get('/api/transcript/:videoId', async (req, res) => {
   if (supadataKey) {
     try {
       const supaRes = await fetch(
-        `https://api.supadata.ai/v1/youtube/transcript?videoId=${videoId}&lang=pt`,
+        `https://api.supadata.ai/v1/youtube/transcript?videoId=${safeVideoId}&lang=pt`,
         { headers: { 'x-api-key': supadataKey } }
       );
       const supaData = await supaRes.json().catch(() => null);
@@ -853,6 +1654,7 @@ app.get('/api/transcript/:videoId', async (req, res) => {
         if (videoDurationSec > 0) {
           normalized.meta.video_duration_sec = videoDurationSec;
         }
+        await setCachedTranscript(safeVideoId, normalized);
         return res.json(normalized);
       }
       if (supaRes.ok) {
@@ -871,14 +1673,14 @@ app.get('/api/transcript/:videoId', async (req, res) => {
   }
 
   try {
-    const transcript = await YoutubeTranscript.fetchTranscript(videoId, { lang: 'pt' })
-      .catch(() => YoutubeTranscript.fetchTranscript(videoId));
+    const transcript = await YoutubeTranscript.fetchTranscript(safeVideoId, { lang: 'pt' })
+      .catch(() => YoutubeTranscript.fetchTranscript(safeVideoId));
     const normalized = normalizeTranscript(transcript, 'youtube-transcript');
     // Debug: if transcript seems empty or low-confidence, log raw transcript for diagnosis
     try {
       const nonEmpty = Array.isArray(normalized.entries) ? normalized.entries.filter(e => e.text && e.text.length > 0).length : 0;
       if (nonEmpty === 0) {
-        console.warn('[transcript][debug] youtube-transcript returned no usable entries for', videoId);
+        console.warn('[transcript][debug] youtube-transcript returned no usable entries for', safeVideoId);
         try { console.warn('[transcript][debug][raw]', JSON.stringify(transcript).slice(0, 2000)); } catch (e) {}
         try { console.warn('[transcript][debug][normalized_meta]', JSON.stringify(normalized.meta)); } catch (e) {}
       }
@@ -904,7 +1706,7 @@ app.get('/api/transcript/:videoId', async (req, res) => {
           new Promise((resolve) => setTimeout(() => resolve(null), 500)),
         ]);
         if (audioResult) {
-          console.log('[transcript] audio analysis available for', videoId, audioResult);
+          console.log('[transcript] audio analysis available for', safeVideoId, audioResult);
           normalized.meta.audio_analysis = audioResult.analysis || null;
           normalized.meta.audio_analysis_source = 'audio-analyzer';
           if (audioResult.inferred && Array.isArray(audioResult.inferred.sections) && audioResult.inferred.sections.length) {
@@ -919,6 +1721,7 @@ app.get('/api/transcript/:videoId', async (req, res) => {
       }
     }
 
+    await setCachedTranscript(safeVideoId, normalized);
     res.json(normalized);
   } catch (err) {
     console.error('[transcript][youtube-transcript] error:', err);
@@ -926,7 +1729,12 @@ app.get('/api/transcript/:videoId', async (req, res) => {
     transcriptErrors.push({ source: 'youtube-transcript', reason: classified.reason, message: classified.message });
 
     try {
-      const audioTranscript = await fetchTranscriptFromAudio(videoId);
+      // Look up song metadata so the LLM gets title/artist context
+      const _songForFallback = await loadData().then(d => d.songs.find(s => (s.youtube_url || '').includes(safeVideoId))).catch(() => null);
+      const audioTranscript = await fetchTranscriptFromAudio(safeVideoId, {
+        songTitle: _songForFallback?.title || req.query.title || '',
+        artist: _songForFallback?.artist || req.query.artist || '',
+      });
       // If we have earlier audioAnalysis, merge it into the audioTranscript.meta
       audioTranscript.meta = audioTranscript.meta || {};
       if (req.audioAnalysis) {
@@ -943,10 +1751,12 @@ app.get('/api/transcript/:videoId', async (req, res) => {
       if (videoDurationSec > 0) {
         responseMeta.video_duration_sec = videoDurationSec;
       }
-      return res.json({
+      const finalResponse = {
         entries: audioTranscript.entries,
         meta: responseMeta,
-      });
+      };
+      await setCachedTranscript(safeVideoId, finalResponse);
+      return res.json(finalResponse);
     } catch (audioErr) {
       console.error('[transcript][audio-fallback] error:', audioErr);
       console.error('[transcript][audio-fallback] config:', summarizeAudioTranscriptionConfig());
@@ -968,9 +1778,16 @@ app.get('/api/transcript/:videoId', async (req, res) => {
 });
 
 app.get('/api/debug/audio-transcription/:videoId', async (req, res) => {
+  if (!DEBUG_ENDPOINTS_ENABLED) return res.status(404).json({ error: 'not_found' });
   const { videoId } = req.params;
+  const safeVideoId = sanitizeVideoId(videoId);
+  if (!safeVideoId) return res.status(400).json({ error: 'invalid videoId' });
   try {
-    const transcript = await fetchTranscriptFromAudio(videoId);
+    const _song = await loadData().then(d => d.songs.find(s => (s.youtube_url || '').includes(safeVideoId))).catch(() => null);
+    const transcript = await fetchTranscriptFromAudio(safeVideoId, {
+      songTitle: _song?.title || req.query.title || '',
+      artist: _song?.artist || req.query.artist || '',
+    });
     return res.json({
       ok: true,
       config: summarizeAudioTranscriptionConfig(),
@@ -995,16 +1812,8 @@ app.get('/api/debug/audio-transcription/:videoId', async (req, res) => {
 });
 
 app.get('/debug/analyze', async (req, res) => {
-  const p = req.query.path;
-  if (!p) return res.status(400).json({ error: 'path query param required' });
-  try {
-    const analysis = await analyzeAudioForKeyBpm(p);
-    if (!analysis) return res.status(500).json({ ok: false, error: 'analysis_failed' });
-    return res.json({ ok: true, path: p, analysis });
-  } catch (err) {
-    console.error('[debug][analyze] error:', err);
-    return res.status(500).json({ ok: false, error: err.message });
-  }
+  if (!DEBUG_ENDPOINTS_ENABLED) return res.status(404).json({ error: 'not_found' });
+  return res.status(400).json({ error: 'path uploads are disabled; use multipart upload against the audio analyzer service' });
 });
 
 // Spotify track-info endpoint — returns BPM, key, and structural sections from Spotify
@@ -1049,7 +1858,188 @@ app.get('/api/spotify/track-info', async (req, res) => {
 app.post('/api/apps/:appId/analytics/track/batch', (req, res) => res.json({ ok: true }));
 app.post('/app-logs/:appId/log-user-in-app/:page', (req, res) => res.json({ ok: true }));
 
-app.post('/api/llm/invoke', async (req, res) => {
+// ─── Fast path: add a song from a YouTube URL ───────────────────────────────
+// Orchestrates lightweight sources (oEmbed, Spotify, lyrics, chords) and returns
+// a ready-to-use Song in ≤10s. Audio enrichment is delegated to async jobs.
+app.post('/api/songs/analyze', requireApiToken, async (req, res) => {
+  const { youtube_url: youtubeUrl, force } = req.body || {};
+  if (!youtubeUrl) return res.status(400).json({ error: 'youtube_url required' });
+
+  const videoIdMatch = String(youtubeUrl).match(/(?:youtu\.be\/|youtube\.com\/(?:watch\?v=|embed\/|v\/))([A-Za-z0-9_-]{11})/);
+  const videoId = videoIdMatch ? videoIdMatch[1] : null;
+  if (!videoId) return res.status(400).json({ error: 'invalid youtube_url' });
+
+  try {
+    // 1. oEmbed (title/author/duration hint)
+    const oembed = await fetchYoutubeOembed(youtubeUrl);
+    const videoTitle = oembed?.title || '';
+    const videoAuthor = oembed?.author_name || '';
+    const thumbnailUrl = `https://img.youtube.com/vi/${videoId}/hqdefault.jpg`;
+
+    // Build simple title/artist candidates
+    const titleCandidates = [videoTitle, videoTitle?.replace(/\[[^\]]*\]|\([^)]*\)/g, ' ').replace(/\s+/g, ' ').trim()].filter(Boolean);
+    const artistCandidates = [videoAuthor, videoAuthor?.replace(/\b(oficial|official|music|channel|vevo)\b/gi, ' ').replace(/\s+/g, ' ').trim()].filter(Boolean);
+
+    // 2. Spotify canonical metadata (optional, fast)
+    const spotifyInfo = await fetchSpotifyForFastPath(titleCandidates, artistCandidates);
+    const canonicalTitle = spotifyInfo?.spotifyTrack?.name || videoTitle;
+    const canonicalArtist = spotifyInfo?.spotifyTrack?.artists?.[0] || videoAuthor;
+    const spotifyDurationMs = spotifyInfo?.spotifyTrack?.duration_ms || 0;
+
+    // 3. Lyrics + chords in parallel
+    const [lyricsResult, chordsResult] = await Promise.all([
+      fetchLyricsForFastPath(titleCandidates, artistCandidates, videoId, force),
+      fetchChordsForFastPath(titleCandidates, artistCandidates, videoId, force),
+    ]);
+
+    // 4. Key from CifraClub page, fallback to chord inference, fallback to LLM
+    let detectedKey = chordsResult?.key || inferKeyFromChords(chordsResult?.chords || '');
+
+    // 5. Duration
+    let videoDurationMs = spotifyDurationMs;
+    if (!videoDurationMs) {
+      try {
+        const durSec = await getVideoDurationSeconds(videoId);
+        if (durSec > 0) videoDurationMs = Math.round(durSec * 1000);
+      } catch (_) {}
+    }
+    const durationFormatted = videoDurationMs
+      ? `${Math.floor(videoDurationMs / 60000)}:${String(Math.floor((videoDurationMs % 60000) / 1000)).padStart(2, '0')}`
+      : '';
+
+    // 6. Structure from official lyrics via LLM
+    const structure = await buildFastPathStructure({
+      lyricsText: lyricsResult?.lyrics || '',
+      videoDurationMs,
+      songTitle: canonicalTitle,
+      artist: canonicalArtist,
+    });
+
+    const song = {
+      title: canonicalTitle || videoTitle || 'Música sem título',
+      artist: canonicalArtist || videoAuthor || '',
+      youtube_url: youtubeUrl,
+      thumbnail_url: thumbnailUrl,
+      key: detectedKey || '',
+      bpm: 0,
+      duration: durationFormatted,
+      original_structure: structure,
+      edited_structure: [],
+      chords: chordsResult?.chords || '',
+      status: 'ready',
+      enrichment_status: 'none',
+      structure_source: 'fast_path_llm_lyrics',
+      review_required: !lyricsResult?.lyrics,
+      transcript_meta: { status: 'pending_enrichment', source: 'none' },
+      lyrics_meta: lyricsResult ? {
+        ...lyricsResult,
+        accepted_as_official: true,
+      } : null,
+      audio_analysis: null,
+      spotify_info: spotifyInfo ? {
+        trackId: spotifyInfo.trackId,
+        track: spotifyInfo.spotifyTrack,
+      } : null,
+    };
+
+    // Persist song
+    const data = await loadData();
+    const existing = data.songs.find(s => s.youtube_url === youtubeUrl);
+    if (existing) {
+      data.songs[data.songs.findIndex(s => s.id === existing.id)] = { ...existing, ...song };
+      await saveData(data);
+      return res.json({ song: { ...existing, ...song }, created: false });
+    }
+    const newSong = { id: randomUUID(), ...song };
+    data.songs.unshift(newSong);
+    await saveData(data);
+    return res.json({ song: newSong, created: true });
+  } catch (err) {
+    console.error('[fast-path] error:', err);
+    return res.status(500).json({ error: err.message });
+  }
+});
+
+app.post('/api/jobs/enrich/:songId', requireApiToken, async (req, res) => {
+  const { songId } = req.params;
+  const { force } = req.body || {};
+  try {
+    const data = await loadData();
+    const song = data.songs.find(s => s.id === songId);
+    if (!song) return res.status(404).json({ error: 'song not found' });
+    if (!song.youtube_url) return res.status(400).json({ error: 'song has no youtube_url' });
+
+    const videoIdMatch = song.youtube_url.match(/(?:youtu\.be\/|youtube\.com\/(?:watch\?v=|embed\/|v\/))([A-Za-z0-9_-]{11})/);
+    const videoId = videoIdMatch ? videoIdMatch[1] : null;
+    if (!videoId) return res.status(400).json({ error: 'invalid youtube_url on song' });
+
+    const existing = [..._jobs.values()].find(j => j.songId === songId && j.status !== 'failed' && j.status !== 'done');
+    if (existing && !force) return res.json({ jobId: existing.id, status: existing.status });
+
+    const job = await createJob({
+      type: 'audio-enrichment',
+      songId,
+      payload: {
+        videoId,
+        songId,
+        songTitle: song.title,
+        artist: song.artist,
+        originalStructure: song.original_structure || [],
+        force: Boolean(force),
+      },
+    });
+    return res.json({ jobId: job.id, status: job.status });
+  } catch (err) {
+    return res.status(500).json({ error: err.message });
+  }
+});
+
+app.get('/api/jobs/:jobId', async (req, res) => {
+  const job = getJob(req.params.jobId);
+  if (!job) return res.status(404).json({ error: 'job not found' });
+  return res.json({
+    id: job.id,
+    status: job.status,
+    step: job.step,
+    progress: job.progress,
+    error: job.error,
+    result: job.result,
+    updatedAt: job.updatedAt,
+  });
+});
+
+app.put('/api/jobs/:jobId/result', requireApiToken, async (req, res) => {
+  const { jobId } = req.params;
+  const { result } = req.body || {};
+  try {
+    const job = getJob(jobId);
+    if (!job) return res.status(404).json({ error: 'job not found' });
+    await completeJob(jobId, result);
+    await applyEnrichmentResult({ ...job, result });
+    return res.json({ ok: true });
+  } catch (err) {
+    return res.status(500).json({ error: err.message });
+  }
+});
+
+app.get('/api/jobs/poll', requireApiToken, (req, res) => {
+  const pending = listPendingJobs().slice(0, 1);
+  if (!pending.length) return res.json({ job: null });
+  return res.json({ job: pending[0] });
+});
+
+app.post('/api/jobs/:jobId/fail', requireApiToken, async (req, res) => {
+  const { jobId } = req.params;
+  const { error } = req.body || {};
+  try {
+    await failJob(jobId, error || 'worker reported failure');
+    return res.json({ ok: true });
+  } catch (err) {
+    return res.status(500).json({ error: err.message });
+  }
+});
+
+app.post('/api/llm/invoke', requireApiToken, async (req, res) => {
   const { prompt, model = process.env.GEMINI_MODEL || 'gemini-3.1-pro-preview', temperature = 0.2 } = req.body;
   const baseUrl = process.env.GEMINI_API_URL;
   if (!baseUrl) return res.status(500).json({ error: 'GEMINI_API_URL not set on server' });
@@ -1068,6 +2058,50 @@ app.post('/api/llm/invoke', async (req, res) => {
   } catch (err) {
     return res.status(500).json({ error: err.message });
   }
+});
+
+async function applyEnrichmentResult(job) {
+  if (!job.result || !job.songId) return;
+  try {
+    const data = await loadData();
+    const idx = data.songs.findIndex(s => s.id === job.songId);
+    if (idx === -1) return;
+    const song = data.songs[idx];
+    const update = {
+      enrichment_status: 'done',
+      audio_analysis: job.result.audio_analysis || null,
+      transcript_meta: {
+        ...(song.transcript_meta || {}),
+        status: 'available',
+        source: 'audio-enrichment',
+      },
+    };
+    if (job.result.audio_analysis?.key) update.key = job.result.audio_analysis.key;
+    if (job.result.audio_analysis?.bpm) update.bpm = job.result.audio_analysis.bpm;
+    if (Array.isArray(job.result.aligned_structure) && job.result.aligned_structure.length) {
+      update.original_structure = job.result.aligned_structure;
+    }
+    data.songs[idx] = { ...song, ...update };
+    await saveData(data);
+    console.log('[jobs] applied enrichment to song', job.songId);
+  } catch (err) {
+    console.error('[jobs] failed to apply enrichment result:', err);
+  }
+}
+
+// Initialize job queue before starting HTTP server.
+initJobQueue(async (job, onProgress) => {
+  await runAudioEnrichment(job, onProgress);
+  await applyEnrichmentResult(job);
+}).catch(err => console.error('[jobs] init failed:', err));
+
+// CORS error handler: return 403 instead of 500 for disallowed origins.
+app.use((err, req, res, next) => {
+  if (err?.message === 'Not allowed by CORS') {
+    return res.status(403).json({ error: 'origin not allowed' });
+  }
+  console.error('[express] unhandled error:', err);
+  return res.status(500).json({ error: 'internal server error' });
 });
 
 app.listen(PORT, () => console.log(`Server listening on ${PORT}`));

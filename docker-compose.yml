@@ -10,8 +10,7 @@ services:
         VITE_USE_GEMINI: ${VITE_USE_GEMINI}
         VITE_GEMINI_API_URL: ${VITE_GEMINI_API_URL}
         VITE_GEMINI_MODEL: ${VITE_GEMINI_MODEL}
-        VITE_GEMINI_API_KEY: ${VITE_GEMINI_API_KEY}
-        VITE_GEMINI_BEARER_TOKEN: ${VITE_GEMINI_BEARER_TOKEN}
+        # LLM keys are server-side only; never build them into the frontend image.
     ports:
       - "8080:80"
     environment:
@@ -44,10 +43,10 @@ services:
       - "3000:3000"
     environment:
       - SERVER_PORT=3000
-      - GEMINI_API_URL=${VITE_GEMINI_API_URL}
-      - GEMINI_API_KEY=${VITE_GEMINI_API_KEY}
-      - GEMINI_BEARER_TOKEN=${VITE_GEMINI_BEARER_TOKEN}
-      - GEMINI_MODEL=${VITE_GEMINI_MODEL}
+      - GEMINI_API_URL=${GEMINI_API_URL}
+      - GEMINI_API_KEY=${GEMINI_API_KEY}
+      - GEMINI_BEARER_TOKEN=${GEMINI_BEARER_TOKEN}
+      - GEMINI_MODEL=${GEMINI_MODEL}
       - YOUTUBE_API_KEY=${YOUTUBE_API_KEY}
       - SUPADATA_API_KEY=${SUPADATA_API_KEY}
       - AUDIO_TRANSCRIPTION_ENABLED=${AUDIO_TRANSCRIPTION_ENABLED:-true}
@@ -58,13 +57,46 @@ services:
       - TRANSCRIPTION_LANGUAGE=${TRANSCRIPTION_LANGUAGE:-pt}
       - AUDIO_ANALYZER_URL=http://audio-analyzer:5001/analyze
       - AUDIO_ANALYSIS_ENABLED=${AUDIO_ANALYSIS_ENABLED:-true}
+      - SPOTIFY_CLIENT_ID=${SPOTIFY_CLIENT_ID}
+      - SPOTIFY_CLIENT_SECRET=${SPOTIFY_CLIENT_SECRET}
+      - SPOTIFY_ENABLED=${SPOTIFY_ENABLED:-true}
+      # Security / operational settings
+      - DEBUG_ENDPOINTS_ENABLED=${DEBUG_ENDPOINTS_ENABLED:-false}
+      - CORS_ORIGINS=${CORS_ORIGINS:-http://localhost:5173}
+      - REQUIRE_API_TOKEN=${REQUIRE_API_TOKEN:-false}
+      - API_TOKEN=${API_TOKEN}
+      - WORKER_MODE=${WORKER_MODE:-server}
+      - WORKER_REMOTE_BASE_URL=${WORKER_REMOTE_BASE_URL}
+
+  # Uncomment to run a remote worker alongside the local API.
+  # worker:
+  #   build:
+  #     context: .
+  #     dockerfile: Dockerfile.server
+  #   command: npm run start:worker
+  #   environment:
+  #     - WORKER_MODE=remote
+  #     - WORKER_REMOTE_BASE_URL=http://server:3000
+  #     - API_TOKEN=${API_TOKEN}
+  #     - AUDIO_TRANSCRIPTION_ENABLED=${AUDIO_TRANSCRIPTION_ENABLED:-true}
+  #     - TRANSCRIPTION_API_URL=${TRANSCRIPTION_API_URL:-https://api.openai.com/v1/audio/transcriptions}
+  #     - TRANSCRIPTION_API_KEY=${TRANSCRIPTION_API_KEY}
+  #     - TRANSCRIPTION_MODEL=${TRANSCRIPTION_MODEL:-whisper-1}
+  #     - TRANSCRIPTION_LANGUAGE=${TRANSCRIPTION_LANGUAGE:-pt}
+  #     - AUDIO_ANALYZER_URL=http://audio-analyzer:5001/analyze
+  #     - AUDIO_ANALYSIS_ENABLED=${AUDIO_ANALYSIS_ENABLED:-true}
+  #   depends_on:
+  #     - audio-analyzer
+
   audio-analyzer:
-    image: python:3.11-slim
-    working_dir: /app
-    volumes:
-      - ./server:/app:ro
-    command: sh -c "pip install --no-cache-dir -r requirements.txt && python audio_analyzer.py --host 0.0.0.0 --port 5001"
-    ports:
-      - "5001:5001"
+    build:
+      context: .
+      dockerfile: Dockerfile.audio
+    # Do not expose the analyzer on the host; only the server network should reach it.
+    expose:
+      - "5001"
     environment:
       - PYTHONUNBUFFERED=1
+      # Essentia is used by default (4x faster than librosa).
+      # Set to 'librosa' to force the librosa backend.
+      # - AUDIO_ANALYZER_BACKEND=librosa

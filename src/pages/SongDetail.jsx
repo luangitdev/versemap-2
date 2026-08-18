@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useState, useEffect } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { base44 } from '@/api/base44Client';
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
@@ -8,7 +8,7 @@ import { Badge } from '@/components/ui/badge';
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
 import toast from 'react-hot-toast';
 import {
-  ArrowLeft, ExternalLink, Music, Gauge, Clock, Key,
+  ArrowLeft, Music, Gauge, Clock, Key,
   Loader2, Trash2, Youtube
 } from 'lucide-react';
 import {
@@ -27,6 +27,8 @@ export default function SongDetail() {
   const navigate = useNavigate();
   const queryClient = useQueryClient();
 
+  console.log('[SongDetail] rendering songId=', songId);
+
 
   const { data: song, isLoading } = useQuery({
     queryKey: ['song', songId],
@@ -37,66 +39,68 @@ export default function SongDetail() {
   const updateMutation = useMutation({
     mutationFn: (data) => base44.entities.Song.update(songId, data),
     onSuccess: () => {
-      queryClient.invalidateQueries({ queryKey: ['song', songId] });
-      queryClient.invalidateQueries({ queryKey: ['songs'] });
-      toast.success('Música atualizada!');
+      queryClient.invalidateQueries({ queryKey: ['song', songId], refetchType: 'all' });
+      queryClient.invalidateQueries({ queryKey: ['songs'], refetchType: 'all' });
     },
   });
 
   const [reanalyzing, setReanalyzing] = useState(false);
+  const [inferring, setInferring] = useState(false);
+  const [activeTab, setActiveTab] = useState('structure');
+  const [jobStatus, setJobStatus] = useState(null);
+
+  useEffect(() => {
+    if (song?.chords) setActiveTab('chords');
+  }, [song]);
+
+  // Poll active enrichment job.
+  useEffect(() => {
+    if (!jobStatus || jobStatus.status === 'done' || jobStatus.status === 'failed') return;
+    const interval = setInterval(async () => {
+      try {
+        const res = await fetch(`/api/jobs/${jobStatus.id}`);
+        const data = await res.json();
+        setJobStatus(data);
+        if (data.status === 'done' || data.status === 'failed') {
+          clearInterval(interval);
+          queryClient.invalidateQueries({ queryKey: ['song', songId], refetchType: 'all' });
+        }
+      } catch (_) {}
+    }, 3000);
+    return () => clearInterval(interval);
+  }, [jobStatus, songId, queryClient]);
+
+  const getApiHeaders = () => {
+    const token = window.VERSEMAP_API_TOKEN || '';
+    return token ? { 'X-API-Token': token } : {};
+  };
 
   const handleReanalyze = async () => {
-    if (!song?.youtube_url) return toast.error('Vídeo não disponível para análise');
-    const vid = song.youtube_url.match(/(?:v=|youtu\.be\/)([a-zA-Z0-9_-]{11})/)?.[1]
-      || song.youtube_url.split('/').pop();
+    if (!song?.id) return toast.error('Música não disponível');
     setReanalyzing(true);
     toast.loading('Reanalisando...');
     try {
-      const API_BASE = import.meta.env.VITE_LOCAL_API_BASE || `${window.location.protocol}//${window.location.hostname}:3000`;
-      const update = {};
-
-      // 1. Tenta Spotify — identifica a faixa para metadados (BPM/key via librosa)
-      const title  = song.title  || '';
-      const artist = song.artist || '';
-      if (title) {
-        try {
-          const params = new URLSearchParams({ title, artist });
-          // Também tenta invertido caso título/artista estejam trocados
-          if (title && artist) params.set('title2', artist), params.set('artist2', title);
-          const spRes = await fetch(`/api/spotify/track-info?${params}`);
-          if (spRes.ok) {
-            const spData = await spRes.json();
-            if (spData?.ok) {
-              update.spotify_info = {
-                trackId: spData.trackId,
-                track: spData.spotifyTrack,
-              };
-            }
-          }
-        } catch (_) { /* Spotify indisponível, segue para áudio */ }
-      }
-
-      // 2. Pipeline de áudio (librosa) para BPM e tonalidade
-      const resp = await fetch(`${API_BASE}/api/debug/audio-transcription/${vid}`);
-      if (!resp.ok) throw new Error('Falha ao reanalisar áudio');
-      const data = await resp.json();
-      const meta = data.meta || {};
-      const analysis = meta.audio_analysis || {};
-      const inferred = meta.inferred_structure || null;
-      update.audio_analysis = analysis;
-      if (analysis.key) update.key = analysis.key;
-      if (analysis.bpm) update.bpm = analysis.bpm;
-      if (inferred) update.original_structure = inferred;
-
-      await updateMutation.mutateAsync(update);
+      const res = await fetch(`/api/jobs/enrich/${song.id}`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', ...getApiHeaders() },
+        body: JSON.stringify({ force: true }),
+      });
+      const data = await res.json();
+      if (!res.ok) throw new Error(data?.error || `HTTP ${res.status}`);
+      setJobStatus({ id: data.jobId, status: data.status, step: 'queued', progress: 0 });
       toast.dismiss();
-      toast.success('Reanálise aplicada');
+      toast.success('Reanálise iniciada');
     } catch (e) {
       toast.dismiss();
       toast.error(String(e.message || e));
     } finally {
       setReanalyzing(false);
     }
+  };
+
+  const handleInfer = async () => {
+    // Infer is now just a lightweight enrichment job.
+    await handleReanalyze();
   };
 
   const deleteMutation = useMutation({
@@ -128,7 +132,9 @@ export default function SongDetail() {
     );
   }
 
-  const activeStructure = song.edited_structure?.length > 0 ? song.edited_structure : song.original_structure;
+  const activeStructure = song.edited_structure?.length > 0
+    ? song.edited_structure
+    : (song.inferred_structure?.length > 0 ? song.inferred_structure : song.original_structure);
 
   return (
     <div className="space-y-6">
@@ -151,7 +157,10 @@ export default function SongDetail() {
               <div className="flex justify-between items-start">
                 <div>
                   <h1 className="text-2xl font-heading font-bold">{song.title}</h1>
-                  <p className="text-muted-foreground">{song.artist || 'Artista desconhecido'}</p>
+                    <p className="text-muted-foreground">{song.artist || 'Artista desconhecido'}</p>
+                    <div className="text-sm text-muted-foreground mt-1">
+                      <strong>Cifras:</strong>{' '}{song.chords ? `${song.chords.split('\n').filter(l => l.trim()).length} linhas` : 'nenhuma'}
+                    </div>
                 </div>
                 <div className="flex gap-2">
                   {song.youtube_url && (
@@ -161,6 +170,9 @@ export default function SongDetail() {
                       </Button>
                     </a>
                   )}
+                  <Button variant="outline" size="icon" onClick={handleInfer} disabled={inferring} title="Inferir Tom/BPM">
+                    {inferring ? <Loader2 className="w-4 h-4 animate-spin" /> : <Gauge className="w-4 h-4" />}
+                  </Button>
                   <Button variant="ghost" size="icon" onClick={handleReanalyze} disabled={reanalyzing} title="Reanalisar áudio">
                     {reanalyzing ? <Loader2 className="w-4 h-4 animate-spin" /> : <Music className="w-4 h-4" />}
                   </Button>
@@ -200,6 +212,18 @@ export default function SongDetail() {
                 {song.edited_structure?.length > 0 && (
                   <Badge className="bg-accent text-accent-foreground">Estrutura Editada</Badge>
                 )}
+                {song.enrichment_status === 'pending' && (
+                  <Badge variant="outline" className="gap-1"><Loader2 className="w-3 h-3 animate-spin" /> Enriquecimento pendente</Badge>
+                )}
+                {song.enrichment_status === 'running' && (
+                  <Badge variant="outline" className="gap-1"><Loader2 className="w-3 h-3 animate-spin" /> Enriquecendo áudio...</Badge>
+                )}
+                {jobStatus && jobStatus.status !== 'done' && jobStatus.status !== 'failed' && (
+                  <Badge variant="outline" className="gap-1"><Loader2 className="w-3 h-3 animate-spin" /> {jobStatus.step} ({jobStatus.progress}%)</Badge>
+                )}
+                {jobStatus?.status === 'failed' && (
+                  <Badge variant="destructive" className="gap-1">Falha no enriquecimento</Badge>
+                )}
               </div>
               <div className="mt-4">
                 <StructureTimeline structure={activeStructure} />
@@ -209,7 +233,7 @@ export default function SongDetail() {
         </Card>
       </motion.div>
 
-      <Tabs defaultValue="structure">
+      <Tabs value={activeTab} onValueChange={(v) => setActiveTab(v)}>
         <TabsList>
           <TabsTrigger value="structure">Estrutura</TabsTrigger>
           <TabsTrigger value="chords">Cifra</TabsTrigger>

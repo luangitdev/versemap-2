@@ -1,33 +1,28 @@
-// OpenAI client
+// Server-side LLM proxy client.
+// IMPORTANT: no API key lives in the browser bundle. All LLM calls go through /api/llm/invoke.
 export async function invokeGemini({ prompt, model, temperature = 0.2, maxOutputTokens = 16000 }) {
-  const apiKey = import.meta.env.VITE_GEMINI_API_KEY;
-  if (!apiKey) throw new Error('VITE_GEMINI_API_KEY not set');
-
-  const modelId = model || import.meta.env.VITE_GEMINI_MODEL || 'gpt-4o-mini';
-
-  const res = await fetch('https://api.openai.com/v1/chat/completions', {
+  const res = await fetch('/api/llm/invoke', {
     method: 'POST',
-    headers: {
-      'Content-Type': 'application/json',
-      'Authorization': `Bearer ${apiKey}`,
-    },
+    headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify({
-      model: modelId,
-      messages: [{ role: 'user', content: prompt }],
+      prompt,
+      model: model || undefined,
       temperature,
-      max_tokens: maxOutputTokens,
-      response_format: { type: 'json_object' },
+      maxOutputTokens,
     }),
   });
 
-  const data = await res.json();
+  const data = await res.json().catch(() => ({}));
 
   if (!res.ok) throw new Error(data?.error?.message || JSON.stringify(data));
 
-  const content = data?.choices?.[0]?.message?.content;
-  if (!content) throw new Error('Resposta vazia do modelo');
+  // The server proxy returns the raw provider response. Normalize both Gemini and OpenAI shapes.
+  const text = data?.candidates?.[0]?.content?.parts?.[0]?.text
+    || data?.choices?.[0]?.message?.content
+    || '';
+  if (!text) throw new Error('Resposta vazia do modelo');
 
-  try { return JSON.parse(content); } catch (e) { return content; }
+  try { return JSON.parse(text); } catch (e) { return text; }
 }
 
 export default { invokeGemini };
